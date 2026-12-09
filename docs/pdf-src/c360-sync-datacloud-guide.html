@@ -1,0 +1,948 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>c360-sync: การส่งข้อมูลลูกค้าเข้า Salesforce Data Cloud</title>
+<style>
+  @page {
+    size: A4;
+    margin: 17mm 16mm 18mm 16mm;
+    @bottom-left { content: "c360-sync · คู่มือการส่งข้อมูลเข้า Data Cloud"; font-family: "Sukhumvit Set", "Thonburi", sans-serif; font-size: 8pt; color: #7a8596; }
+    @bottom-right { content: "หน้า " counter(page) " / " counter(pages); font-family: "Sukhumvit Set", "Thonburi", sans-serif; font-size: 8pt; color: #7a8596; }
+  }
+  @page cover { margin: 0; @bottom-left { content: none; } @bottom-right { content: none; } }
+
+  :root {
+    --ink: #1c2533;
+    --muted: #5b6676;
+    --line: #dde3ea;
+    --soft: #f4f7fa;
+    --navy: #16324f;
+    --teal: #0f7c80;
+    --teal-soft: #e3f3f3;
+    --amber: #b86e00;
+    --amber-soft: #fff4e0;
+    --red: #b3261e;
+    --red-soft: #fdecea;
+    --green: #2e7d32;
+    --green-soft: #e8f5e9;
+    --violet: #5b4bb7;
+    --violet-soft: #eeebfb;
+  }
+  @font-face { font-family: "ThaiInCode"; src: local("SukhumvitSet-Text"), local("Sukhumvit Set"), local("Thonburi"); unicode-range: U+0E00-0E7F; size-adjust: 118%; }
+  * { box-sizing: border-box; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body {
+    font-family: "Sukhumvit Set", "Thonburi", sans-serif;
+    font-size: 10.2pt;
+    line-height: 1.62;
+    color: var(--ink);
+    margin: 0;
+  }
+  code, pre, .mono { font-family: "ThaiInCode", Menlo, "SF Mono", monospace; }
+  .card pre { font-size: 7.1pt; padding: 3mm 3mm; white-space: pre; overflow: hidden; }
+  code { font-size: 8.6pt; background: var(--soft); border: 1px solid var(--line); border-radius: 3px; padding: 0 3px; white-space: nowrap; }
+
+  /* ---------- cover ---------- */
+  .cover { page: cover; height: 297mm; width: 210mm; position: relative; overflow: hidden;
+           background: linear-gradient(160deg, #16324f 0%, #0f4f66 55%, #0f7c80 100%); color: #fff; }
+  .cover .inner { position: absolute; left: 22mm; right: 22mm; top: 48mm; }
+  .cover .kicker { font-size: 11pt; letter-spacing: .14em; text-transform: uppercase; opacity: .8; font-weight: 600; }
+  .cover h1 { font-size: 34pt; line-height: 1.25; margin: 6mm 0 4mm; font-weight: 700; }
+  .cover .sub { font-size: 14pt; line-height: 1.55; opacity: .92; max-width: 150mm; }
+  .cover .meta { position: absolute; left: 22mm; right: 22mm; bottom: 26mm; font-size: 10pt; opacity: .9; display: flex; gap: 12mm; }
+  .cover .meta div b { display: block; font-size: 8.5pt; letter-spacing: .08em; text-transform: uppercase; opacity: .7; font-weight: 600; }
+  .cover svg.flowart { position: absolute; left: 22mm; top: 150mm; width: 166mm; }
+
+  /* ---------- headings ---------- */
+  h2 { font-size: 19pt; color: var(--navy); margin: 0 0 3mm; line-height: 1.3; font-weight: 700; }
+  h2 .num { color: var(--teal); margin-right: 3mm; }
+  h2.section { break-before: page; padding-top: 3mm; padding-bottom: 2.5mm; border-bottom: 2.5px solid var(--teal); margin-bottom: 5mm; }
+  h3 { font-size: 12.5pt; color: var(--navy); margin: 6mm 0 2mm; font-weight: 700; break-after: avoid; }
+  h4 { font-size: 10.5pt; margin: 4mm 0 1.5mm; color: var(--ink); font-weight: 700; break-after: avoid; }
+  p { margin: 0 0 2.6mm; }
+  .lead { font-size: 11pt; color: var(--muted); margin-bottom: 4mm; }
+  ul, ol { margin: 0 0 3mm; padding-left: 6mm; }
+  li { margin: 0 0 1mm; }
+
+  /* ---------- tables ---------- */
+  table { width: 100%; border-collapse: collapse; margin: 2mm 0 4mm; font-size: 9pt; line-height: 1.45; break-inside: auto; }
+  thead { display: table-header-group; }
+  tr { break-inside: avoid; }
+  th { background: var(--navy); color: #fff; text-align: left; font-weight: 600; padding: 2mm 2.4mm; }
+  td { padding: 1.8mm 2.4mm; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tbody tr:nth-child(even) td { background: #fafbfc; }
+  td code { white-space: normal; word-break: normal; overflow-wrap: anywhere; }
+  .tight td, .tight th { padding: 1.3mm 2mm; }
+
+  /* ---------- boxes ---------- */
+  .callout { border-left: 4px solid var(--teal); background: var(--teal-soft); padding: 3mm 4mm; border-radius: 0 6px 6px 0; margin: 3mm 0 4mm; break-inside: avoid; }
+  .callout.warn { border-color: var(--amber); background: var(--amber-soft); }
+  .callout.risk { border-color: var(--red); background: var(--red-soft); }
+  .callout.ok { border-color: var(--green); background: var(--green-soft); }
+  .callout b.t { display: block; margin-bottom: 1mm; color: var(--navy); }
+  .callout p:last-child, .callout ul:last-child { margin-bottom: 0; }
+
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3mm; margin: 4mm 0 5mm; }
+  .kpi { border: 1px solid var(--line); border-radius: 8px; padding: 3mm 3.5mm; background: #fff; }
+  .kpi .v { font-size: 20pt; font-weight: 700; color: var(--navy); line-height: 1.1; }
+  .kpi .l { font-size: 8.6pt; color: var(--muted); line-height: 1.4; margin-top: 1mm; }
+
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm; }
+  .card { border: 1px solid var(--line); border-radius: 8px; padding: 3mm 4mm; break-inside: avoid; background: #fff; }
+  .card h4 { margin-top: 0; }
+
+  figure { margin: 3mm 0 5mm; break-inside: avoid; }
+  figure svg { width: 100%; height: auto; display: block; }
+  figcaption { font-size: 8.6pt; color: var(--muted); margin-top: 1.5mm; text-align: center; }
+
+  /* ---------- code ---------- */
+  pre { background: #0f1b2a; color: #e6edf3; border-radius: 8px; padding: 3.5mm 4mm; font-size: 8pt; line-height: 1.5; margin: 2mm 0 4mm; white-space: pre-wrap; word-break: break-word; break-inside: avoid; }
+  pre .k { color: #7dd3fc; } pre .s { color: #a5e3a1; } pre .n { color: #f9c97c; } pre .c { color: #8b98a8; } pre .x { color: #f6a5c0; }
+  .codehead { font-size: 8.4pt; color: var(--muted); margin: 3mm 0 -1mm; font-weight: 600; }
+
+  .pill { display: inline-block; font-size: 7.8pt; font-weight: 700; padding: .2mm 2.2mm; border-radius: 10px; vertical-align: 1px; }
+  .pill.done { background: var(--green-soft); color: var(--green); }
+  .pill.wait { background: var(--amber-soft); color: var(--amber); }
+  .pill.dc { background: var(--violet-soft); color: var(--violet); }
+  .pill.us { background: var(--teal-soft); color: var(--teal); }
+
+  .check { list-style: none; padding-left: 0; }
+  .check li { padding-left: 7mm; position: relative; margin-bottom: 1.6mm; }
+  .check li::before { content: ""; position: absolute; left: 0; top: 1.3mm; width: 3.6mm; height: 3.6mm; border: 1.5px solid var(--teal); border-radius: 2px; }
+
+  .toc { columns: 1; margin-top: 4mm; }
+  .toc div { display: flex; align-items: baseline; padding: 1.6mm 0; border-bottom: 1px dotted var(--line); font-size: 10.5pt; }
+  .toc .n { width: 10mm; color: var(--teal); font-weight: 700; }
+  .toc .d { color: var(--muted); font-size: 9pt; margin-left: auto; padding-left: 4mm; }
+  .avoid { break-inside: avoid; }
+  .small { font-size: 8.8pt; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<!-- ====================================================== COVER -->
+<section class="cover">
+  <div class="inner">
+    <div class="kicker">POC Customer 360 · MuleSoft</div>
+    <h1>c360-sync<br>การส่งข้อมูลลูกค้าเข้า<br>Salesforce Data Cloud</h1>
+    <div class="sub">อธิบายการทำงาน แผนภาพ ตัวอย่างข้อมูลที่ส่งจริง และรายการที่ทีม Data Cloud ต้องเตรียมเพื่อรับข้อมูล</div>
+  </div>
+  <svg class="flowart" viewBox="0 0 660 120" xmlns="http://www.w3.org/2000/svg" font-family="Sukhumvit Set, Thonburi, sans-serif">
+    <defs><marker id="ca" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ffffff" opacity=".8"/></marker></defs>
+    <g fill="none" stroke="#ffffff" stroke-opacity=".55" stroke-width="1.4">
+      <rect x="0" y="10" width="150" height="44" rx="10"/><rect x="0" y="66" width="150" height="44" rx="10"/>
+      <rect x="250" y="30" width="160" height="60" rx="12" stroke-opacity=".9" stroke-width="2"/>
+      <rect x="510" y="30" width="150" height="60" rx="12"/>
+    </g>
+    <g fill="#fff" font-size="15" text-anchor="middle">
+      <text x="75" y="37">SAP</text><text x="75" y="93">Oracle Loyalty</text>
+      <text x="330" y="57" font-weight="700">MuleSoft</text><text x="330" y="77" font-size="12" opacity=".85">c360-sync</text>
+      <text x="585" y="57">Data Cloud</text><text x="585" y="77" font-size="12" opacity=".85">Ingestion API</text>
+    </g>
+    <g stroke="#fff" stroke-opacity=".8" stroke-width="1.6" fill="none" marker-end="url(#ca)">
+      <path d="M150 32 C200 32 205 52 248 55"/><path d="M150 88 C200 88 205 68 248 65"/><path d="M410 60 L508 60"/>
+    </g>
+  </svg>
+  <div class="meta">
+    <div><b>เวอร์ชัน</b>c360-sync commit 85d3fa6</div>
+    <div><b>วันที่</b>9 ธันวาคม 2569 (2026)</div>
+    <div><b>สำหรับ</b>ทีม Data Cloud, ทีม MuleSoft, Salesforce admin</div>
+  </div>
+</section>
+
+<!-- ====================================================== TOC -->
+<h2>สารบัญ</h2>
+<div class="toc">
+  <div><span class="n">1</span>สรุปสั้น<span class="d">ทำอะไร ส่งอะไร สถานะตอนนี้</span></div>
+  <div><span class="n">2</span>ภาพรวมสถาปัตยกรรม<span class="d">ระบบต้นทาง, MuleSoft, Data Cloud</span></div>
+  <div><span class="n">3</span>การทำงานหนึ่งรอบ<span class="d">ทุก 15 นาที ทีละขั้น</span></div>
+  <div><span class="n">4</span>Watermark การส่งซ้ำ และ retry<span class="d">ข้อมูลไม่หาย ไม่ซ้ำ</span></div>
+  <div><span class="n">5</span>Object ที่ส่งและการแปลง field<span class="d">customer_profile, loyalty_member, sales_order</span></div>
+  <div><span class="n">6</span>กฎทำความสะอาดข้อมูลและ reject<span class="d">record ไหนไม่ถูกส่ง เพราะอะไร</span></div>
+  <div><span class="n">7</span>ตัวอย่างข้อมูลที่ส่งจริง<span class="d">จากแถวในระบบต้นทางถึง HTTP request</span></div>
+  <div><span class="n">8</span>สิ่งที่ทีม Data Cloud ต้องเตรียม<span class="d">checklist พร้อมค่าที่ต้องตั้ง</span></div>
+  <div><span class="n">9</span>การทดสอบรับงาน<span class="d">ขั้นตอนและเกณฑ์ผ่าน</span></div>
+  <div><span class="n">10</span>สถานะ เรื่องที่รอ และคำถามที่ต้องตอบ<span class="d">ใครต้องทำอะไรต่อ</span></div>
+  <div><span class="n">ก</span>ภาคผนวก<span class="d">schema, error type, ค่า config</span></div>
+</div>
+
+<div class="callout" style="margin-top:8mm">
+  <b class="t">อ่านส่วนไหนก่อน</b>
+  <ul>
+    <li><b>ทีม Data Cloud:</b> ข้อ 2, 5, 7 แล้วทำตาม checklist ข้อ 8 และตอบคำถามในข้อ 10</li>
+    <li><b>Salesforce admin:</b> ข้อ 8.3 (Connected App แบบ JWT)</li>
+    <li><b>ทีม MuleSoft / ผู้ดูแลระบบ:</b> ข้อ 3, 4, 6 และ 9</li>
+  </ul>
+</div>
+
+<!-- ====================================================== 1 -->
+<h2 class="section"><span class="num">1</span>สรุปสั้น</h2>
+<p class="lead">c360-sync เป็นแอป MuleSoft ที่อ่านข้อมูลลูกค้าจาก SAP และระบบสมาชิก Oracle Loyalty ทุก 15 นาที ทำให้ข้อมูลสะอาดและอยู่ในรูปแบบเดียวกัน แล้วส่งเข้า Salesforce Data Cloud ผ่าน Ingestion API เพื่อให้ Data Cloud รวมเป็นโปรไฟล์ลูกค้าเดียว (Customer 360)</p>
+
+<div class="kpis">
+  <div class="kpi"><div class="v">3</div><div class="l">object ที่ส่ง<br>customer_profile, loyalty_member, sales_order</div></div>
+  <div class="kpi"><div class="v">15 นาที</div><div class="l">รอบการทำงาน ส่งเฉพาะ record ที่เปลี่ยน (incremental)</div></div>
+  <div class="kpi"><div class="v">3,934</div><div class="l">record ในการโหลดครั้งแรกของชุด POC<br>494 + 440 + 3,000</div></div>
+  <div class="kpi"><div class="v">6</div><div class="l">record ที่ไม่ส่ง (reject) เพราะไม่มีทั้งอีเมลและเบอร์โทร</div></div>
+</div>
+
+<div class="grid2">
+  <div class="card">
+    <h4>สิ่งที่ c360-sync ทำ</h4>
+    <ul>
+      <li>อ่านเฉพาะข้อมูลที่เปลี่ยนตั้งแต่รอบก่อน (watermark)</li>
+      <li>ทำอีเมลเป็นตัวเล็ก, เบอร์โทรเป็น E.164, เลขลูกค้า SAP 10 หลัก, เวลาเป็น UTC</li>
+      <li>แยก record ที่ใช้ไม่ได้ไปเก็บในไฟล์ reject</li>
+      <li>ส่งเข้า Data Cloud ทีละชุด (300 record ต่อ request) และ retry เมื่อ Data Cloud ไม่ว่าง</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h4>สิ่งที่ c360-sync ไม่ทำ</h4>
+    <ul>
+      <li>ไม่จับคู่ลูกค้าข้ามระบบเอง ให้ Identity Resolution ของ Data Cloud ทำ</li>
+      <li>ไม่ลบข้อมูลใน Data Cloud</li>
+      <li>ไม่เขียนกลับระบบต้นทาง (อ่านอย่างเดียว)</li>
+      <li>ยังไม่ส่งรายการสินค้าในคำสั่งซื้อ (<code>sales_order_item</code>) รอตัดสินใจ</li>
+    </ul>
+  </div>
+</div>
+
+<h3>สถานะ ณ 9 ธันวาคม 2569</h3>
+<table>
+  <thead><tr><th style="width:42%">เรื่อง</th><th style="width:16%">สถานะ</th><th>หมายเหตุ</th></tr></thead>
+  <tbody>
+    <tr><td>อ่าน SAP (จำลอง) และ Oracle Loyalty, แปลงข้อมูล, แยก reject</td><td><span class="pill done">เสร็จ</span></td><td>ทดสอบกับข้อมูลชุด POC ครบ</td></tr>
+    <tr><td>แบ่งชุด, retry, watermark แยกตามแหล่ง, ไฟล์ reject</td><td><span class="pill done">เสร็จ</span></td><td>ทำงานในโหมด <code>off</code> (คำนวณและ log ทุกอย่างแต่ยังไม่ส่งจริง)</td></tr>
+    <tr><td>MUnit (ทดสอบอัตโนมัติ)</td><td><span class="pill done">ผ่าน 15/15</span></td><td>รวมกรณีล้ม, retry, ชุดใหญ่เกิน, reject</td></tr>
+    <tr><td>Keystore และ certificate สำหรับ JWT</td><td><span class="pill done">เสร็จ</span></td><td>ไฟล์ <code>c360-datacloud.crt</code> พร้อมส่งให้ admin</td></tr>
+    <tr><td>Ingestion API connector และ Data Stream ใน Data Cloud</td><td><span class="pill wait">รอทีม Data Cloud</span></td><td>ดูข้อ 8.1 และ 8.2</td></tr>
+    <tr><td>Connected App (JWT)</td><td><span class="pill wait">รอ Salesforce admin</span></td><td>ดูข้อ 8.3</td></tr>
+    <tr><td>ส่งจริงครั้งแรกและทดสอบรับงาน</td><td><span class="pill wait">หลังสองข้อบน</span></td><td>ดูข้อ 9</td></tr>
+  </tbody>
+</table>
+
+<!-- ====================================================== 2 -->
+<h2 class="section"><span class="num">2</span>ภาพรวมสถาปัตยกรรม</h2>
+<p class="lead">ข้อมูลไหลทางเดียวจากระบบต้นทางผ่าน MuleSoft ไปยัง Data Cloud แต่ละ object มี Data Stream ของตัวเอง แล้ว Data Cloud จับคู่ลูกค้าข้ามระบบด้วย Identity Resolution</p>
+
+<figure>
+<svg viewBox="0 0 760 470" xmlns="http://www.w3.org/2000/svg" font-family="Sukhumvit Set, Thonburi, sans-serif" font-size="12">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#16324f"/></marker>
+    <marker id="at" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#0f7c80"/></marker>
+    <marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#8b98a8"/></marker>
+  </defs>
+  <!-- zone labels -->
+  <g font-size="11" font-weight="700" fill="#5b6676" letter-spacing="1">
+    <text x="12" y="20">ระบบต้นทาง (อ่านอย่างเดียว)</text>
+    <text x="232" y="20">MuleSoft: c360-sync</text>
+    <text x="520" y="20">Salesforce Data Cloud</text>
+  </g>
+  <!-- sources -->
+  <rect x="10" y="34" width="190" height="150" rx="10" fill="#f4f7fa" stroke="#c9d3de"/>
+  <text x="24" y="58" font-weight="700" font-size="13" fill="#16324f">SAP</text>
+  <text x="24" y="75" font-size="10.5" fill="#5b6676">POC: schema SAPSIM บน Oracle</text>
+  <g font-size="11" fill="#1c2533">
+    <rect x="24" y="86" width="162" height="22" rx="4" fill="#fff" stroke="#dde3ea"/><text x="32" y="101">KNA1 + ADR6  ลูกค้า / อีเมล</text>
+    <rect x="24" y="114" width="162" height="22" rx="4" fill="#fff" stroke="#dde3ea"/><text x="32" y="129">VBAK  หัวคำสั่งซื้อ</text>
+    <rect x="24" y="142" width="162" height="22" rx="4" fill="#fff" stroke="#dde3ea"/><text x="32" y="157">VBAP  รายการสินค้า</text>
+  </g>
+  <rect x="10" y="204" width="190" height="122" rx="10" fill="#f4f7fa" stroke="#c9d3de"/>
+  <text x="24" y="228" font-weight="700" font-size="13" fill="#16324f">Oracle Loyalty</text>
+  <text x="24" y="245" font-size="10.5" fill="#5b6676">schema LOYALTY</text>
+  <g font-size="11" fill="#1c2533">
+    <rect x="24" y="256" width="162" height="22" rx="4" fill="#fff" stroke="#dde3ea"/><text x="32" y="271">LOYALTY_MEMBERS  สมาชิก</text>
+    <rect x="24" y="284" width="162" height="22" rx="4" fill="#fff" stroke="#dde3ea"/><text x="32" y="299">MEMBER_POINTS  คะแนน</text>
+  </g>
+
+  <!-- mule -->
+  <rect x="230" y="34" width="262" height="292" rx="12" fill="#e3f3f3" stroke="#0f7c80" stroke-width="1.6"/>
+  <g font-size="11.5">
+    <rect x="248" y="50" width="226" height="34" rx="7" fill="#fff" stroke="#0f7c80"/>
+    <text x="261" y="72" fill="#1c2533"><tspan font-weight="700">Scheduler</tspan> ทุก 15 นาที</text>
+    <rect x="248" y="96" width="226" height="34" rx="7" fill="#fff" stroke="#0f7c80"/>
+    <text x="261" y="118" fill="#1c2533"><tspan font-weight="700">Extract</tspan> อ่าน SAP + Oracle พร้อมกัน</text>
+    <rect x="248" y="142" width="226" height="34" rx="7" fill="#fff" stroke="#0f7c80"/>
+    <text x="261" y="164" fill="#1c2533"><tspan font-weight="700">canonical.dwl</tspan> ทำความสะอาด + reject</text>
+    <rect x="248" y="188" width="226" height="50" rx="7" fill="#fff" stroke="#0f7c80"/>
+    <text x="261" y="209" fill="#1c2533"><tspan font-weight="700">c360-publish</tspan> ส่งทีละ 300 record</text>
+    <text x="261" y="227" fill="#5b6676" font-size="10.5">retry 429/5xx · watermark แยกตามแหล่ง</text>
+  </g>
+  <g stroke="#0f7c80" stroke-width="1.4" marker-end="url(#at)">
+    <line x1="361" y1="84" x2="361" y2="94"/><line x1="361" y1="130" x2="361" y2="140"/><line x1="361" y1="176" x2="361" y2="186"/>
+  </g>
+  <rect x="248" y="252" width="108" height="58" rx="7" fill="#fff" stroke="#8b98a8" stroke-dasharray="4 3"/>
+  <text x="257" y="274" font-size="11" font-weight="700" fill="#16324f">Object Store</text>
+  <text x="257" y="292" font-size="10.5" fill="#5b6676">watermark 2 ตัว</text>
+  <rect x="366" y="252" width="108" height="58" rx="7" fill="#fff" stroke="#8b98a8" stroke-dasharray="4 3"/>
+  <text x="375" y="274" font-size="11" font-weight="700" fill="#16324f">ไฟล์ reject</text>
+  <text x="375" y="292" font-size="10.5" fill="#5b6676">rejects-yyyyMMdd.jsonl</text>
+
+  <!-- source arrows -->
+  <g stroke="#16324f" stroke-width="1.5" fill="none" marker-end="url(#a)">
+    <path d="M200 110 C215 110 220 113 246 113"/>
+    <path d="M200 266 C222 266 222 120 246 117"/>
+  </g>
+  <text x="203" y="196" font-size="10" fill="#5b6676" transform="rotate(-90 214 196)">SQL / JDBC</text>
+
+  <!-- data cloud -->
+  <rect x="520" y="34" width="230" height="420" rx="12" fill="#eeebfb" stroke="#5b4bb7" stroke-width="1.6"/>
+  <rect x="536" y="50" width="198" height="46" rx="7" fill="#fff" stroke="#5b4bb7"/>
+  <text x="548" y="70" font-weight="700" font-size="11.5" fill="#1c2533">Ingestion API connector</text>
+  <text x="548" y="87" font-size="10.5" fill="#5b6676" class="mono">SAP_Oracle_C360</text>
+  <g font-size="11">
+    <rect x="536" y="112" width="198" height="30" rx="6" fill="#fff" stroke="#b9b0ea"/><text x="546" y="131">Data Stream <tspan font-weight="700">customer_profile</tspan></text>
+    <rect x="536" y="148" width="198" height="30" rx="6" fill="#fff" stroke="#b9b0ea"/><text x="546" y="167">Data Stream <tspan font-weight="700">loyalty_member</tspan></text>
+    <rect x="536" y="184" width="198" height="30" rx="6" fill="#fff" stroke="#b9b0ea"/><text x="546" y="203">Data Stream <tspan font-weight="700">sales_order</tspan></text>
+  </g>
+  <text x="642" y="233" font-size="10" fill="#5b6676">DLO ต่อ stream</text>
+  <rect x="536" y="244" width="198" height="54" rx="7" fill="#fff" stroke="#5b4bb7"/>
+  <text x="548" y="265" font-weight="700" font-size="11.5">Data Model Objects (DMO)</text>
+  <text x="548" y="284" font-size="10.5" fill="#5b6676">Individual, Contact Point, Sales Order</text>
+  <rect x="536" y="314" width="198" height="46" rx="7" fill="#fff" stroke="#5b4bb7"/>
+  <text x="548" y="334" font-weight="700" font-size="11.5">Identity Resolution</text>
+  <text x="548" y="351" font-size="10.5" fill="#5b6676">จับคู่ SAP กับ Loyalty</text>
+  <rect x="536" y="376" width="198" height="62" rx="7" fill="#5b4bb7"/>
+  <text x="548" y="400" font-weight="700" font-size="12" fill="#fff">Unified Individual</text>
+  <text x="548" y="420" font-size="10.5" fill="#fff" opacity=".9">โปรไฟล์ลูกค้าเดียว (Customer 360)</text>
+  <g stroke="#5b4bb7" stroke-width="1.4" marker-end="url(#a)" fill="none">
+    <line x1="635" y1="96" x2="635" y2="110"/><line x1="635" y1="214" x2="635" y2="242"/><line x1="635" y1="298" x2="635" y2="312"/><line x1="635" y1="360" x2="635" y2="374"/>
+  </g>
+
+  <!-- mule to dc -->
+  <path d="M474 213 C500 213 505 74 534 73" stroke="#16324f" stroke-width="2" fill="none" marker-end="url(#a)"/>
+  <rect x="404" y="350" width="104" height="96" rx="8" fill="#fff" stroke="#c9d3de"/>
+  <text x="414" y="369" font-size="10" font-weight="700" fill="#16324f">HTTPS</text>
+  <text x="414" y="385" font-size="9.6" fill="#1c2533">POST /api/v1/ingest/</text>
+  <text x="414" y="399" font-size="9.6" fill="#1c2533">sources/{source}/</text>
+  <text x="414" y="413" font-size="9.6" fill="#1c2533">{object}</text>
+  <text x="414" y="433" font-size="9.6" fill="#5b6676">OAuth 2.0 JWT</text>
+  <path d="M497 200 L497 348" stroke="#8b98a8" stroke-dasharray="3 3" fill="none"/>
+</svg>
+<figcaption>ภาพที่ 1 · ภาพรวมการไหลของข้อมูล ระบบต้นทางถูกอ่านอย่างเดียว ข้อมูลเข้า Data Cloud ผ่าน Ingestion API แบบ streaming</figcaption>
+</figure>
+
+<table class="tight">
+  <thead><tr><th style="width:24%">ส่วน</th><th>หน้าที่</th><th style="width:28%">เทคโนโลยี</th></tr></thead>
+  <tbody>
+    <tr><td>SAP (POC: SAPSIM)</td><td>ลูกค้า (KNA1), อีเมล (ADR6), คำสั่งซื้อ (VBAK, VBAP) ใน POC ใช้ตารางจำลองบน Oracle ชื่อ field เหมือน SAP จริง</td><td>Database Connector (โหมด <code>sim</code>) / SAP Connector + BAPI (โหมด <code>rfc</code>, ยังเป็นโครง)</td></tr>
+    <tr><td>Oracle Loyalty</td><td>สมาชิก ระดับ (tier) และคะแนน</td><td>Database Connector, user <code>C360_READER</code> อ่านอย่างเดียว</td></tr>
+    <tr><td>c360-sync</td><td>อ่าน → แปลง → ส่ง → บันทึก watermark</td><td>Mule 4.12, DataWeave 2, Object Store, File Connector</td></tr>
+    <tr><td>Data Cloud</td><td>รับข้อมูล, เก็บเป็น DLO, map เป็น DMO, รวมโปรไฟล์</td><td>Ingestion API (streaming), Data Stream, Identity Resolution</td></tr>
+  </tbody>
+</table>
+
+<!-- ====================================================== 3 -->
+<h2 class="section"><span class="num">3</span>การทำงานหนึ่งรอบ</h2>
+<p class="lead">ทุก 15 นาที c360-sync ทำงานหนึ่งรอบ และจะไม่มีรอบซ้อนกัน (<code>maxConcurrency = 1</code>) ถ้ารอบก่อนยังไม่จบ รอบใหม่จะรอ</p>
+
+<figure>
+<svg viewBox="0 0 760 520" xmlns="http://www.w3.org/2000/svg" font-family="Sukhumvit Set, Thonburi, sans-serif" font-size="12">
+  <defs><marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#16324f"/></marker>
+  <marker id="br" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#b3261e"/></marker></defs>
+  <g font-size="12">
+    <!-- step 1 -->
+    <circle cx="40" cy="38" r="17" fill="#0f7c80"/><text x="40" y="43" fill="#fff" text-anchor="middle" font-weight="700" font-size="14">1</text>
+    <rect x="70" y="16" width="330" height="44" rx="8" fill="#fff" stroke="#0f7c80"/>
+    <text x="84" y="35" font-weight="700">โหลด watermark</text><text x="84" y="52" font-size="10.5" fill="#5b6676">sap_watermark, oracle_watermark จาก Object Store</text>
+    <!-- step 2 -->
+    <circle cx="40" cy="108" r="17" fill="#0f7c80"/><text x="40" y="113" fill="#fff" text-anchor="middle" font-weight="700" font-size="14">2</text>
+    <rect x="70" y="84" width="155" height="50" rx="8" fill="#fff" stroke="#0f7c80"/>
+    <text x="82" y="104" font-weight="700">อ่าน SAP</text><text x="82" y="122" font-size="10.5" fill="#5b6676">ลูกค้า + คำสั่งซื้อที่เปลี่ยน</text>
+    <rect x="245" y="84" width="155" height="50" rx="8" fill="#fff" stroke="#0f7c80"/>
+    <text x="257" y="104" font-weight="700">อ่าน Oracle</text><text x="257" y="122" font-size="10.5" fill="#5b6676">สมาชิก + คะแนนที่เปลี่ยน</text>
+    <text x="410" y="113" font-size="10.5" fill="#5b6676">พร้อมกัน (scatter-gather)</text>
+    <!-- step 3 -->
+    <circle cx="40" cy="180" r="17" fill="#0f7c80"/><text x="40" y="185" fill="#fff" text-anchor="middle" font-weight="700" font-size="14">3</text>
+    <rect x="70" y="158" width="330" height="44" rx="8" fill="#fff" stroke="#0f7c80"/>
+    <text x="84" y="177" font-weight="700">canonical.dwl</text><text x="84" y="194" font-size="10.5" fill="#5b6676">ทำความสะอาด, แปลงเป็น 3 object, แยก reject</text>
+    <!-- step 4 -->
+    <circle cx="40" cy="250" r="17" fill="#0f7c80"/><text x="40" y="255" fill="#fff" text-anchor="middle" font-weight="700" font-size="14">4</text>
+    <rect x="70" y="228" width="330" height="44" rx="8" fill="#fff" stroke="#0f7c80"/>
+    <text x="84" y="247" font-weight="700">บันทึก reject ลงไฟล์ JSONL</text><text x="84" y="264" font-size="10.5" fill="#5b6676">ถ้าเขียนไม่ได้ ทั้งรอบหยุด ไม่ส่ง ไม่เลื่อน watermark</text>
+    <!-- step 5 two lanes -->
+    <circle cx="40" cy="340" r="17" fill="#0f7c80"/><text x="40" y="345" fill="#fff" text-anchor="middle" font-weight="700" font-size="14">5</text>
+    <rect x="70" y="296" width="155" height="132" rx="8" fill="#f4f7fa" stroke="#0f7c80"/>
+    <text x="82" y="316" font-weight="700">แหล่ง SAP</text>
+    <rect x="82" y="326" width="131" height="26" rx="5" fill="#fff" stroke="#c9d3de"/><text x="90" y="344" font-size="10.5">ส่ง customer_profile</text>
+    <rect x="82" y="358" width="131" height="26" rx="5" fill="#fff" stroke="#c9d3de"/><text x="90" y="376" font-size="10.5">ส่ง sales_order</text>
+    <rect x="82" y="390" width="131" height="26" rx="5" fill="#e8f5e9" stroke="#2e7d32"/><text x="90" y="408" font-size="10.5">เก็บ sap_watermark</text>
+    <rect x="245" y="296" width="155" height="132" rx="8" fill="#f4f7fa" stroke="#0f7c80"/>
+    <text x="257" y="316" font-weight="700">แหล่ง Oracle</text>
+    <rect x="257" y="326" width="131" height="26" rx="5" fill="#fff" stroke="#c9d3de"/><text x="265" y="344" font-size="10.5">ส่ง loyalty_member</text>
+    <rect x="257" y="390" width="131" height="26" rx="5" fill="#e8f5e9" stroke="#2e7d32"/><text x="265" y="408" font-size="10.5">เก็บ oracle_watermark</text>
+    <!-- step 6 -->
+    <circle cx="40" cy="476" r="17" fill="#0f7c80"/><text x="40" y="481" fill="#fff" text-anchor="middle" font-weight="700" font-size="14">6</text>
+    <rect x="70" y="454" width="330" height="44" rx="8" fill="#fff" stroke="#0f7c80"/>
+    <text x="84" y="473" font-weight="700">log สรุปรอบ</text><text x="84" y="490" font-size="10.5" fill="#5b6676">sap=OK oracle=OK หรือสาเหตุที่ล้ม</text>
+  </g>
+  <g stroke="#16324f" stroke-width="1.4" marker-end="url(#b)" fill="none">
+    <line x1="147" y1="60" x2="147" y2="82"/><line x1="322" y1="60" x2="322" y2="82"/>
+    <line x1="147" y1="134" x2="147" y2="156"/><line x1="322" y1="134" x2="322" y2="156"/>
+    <line x1="235" y1="202" x2="235" y2="226"/>
+    <line x1="147" y1="272" x2="147" y2="294"/><line x1="322" y1="272" x2="322" y2="294"/>
+    <line x1="147" y1="352" x2="147" y2="356"/><line x1="147" y1="384" x2="147" y2="388"/><line x1="322" y1="352" x2="322" y2="388"/>
+    <line x1="147" y1="428" x2="147" y2="452"/><line x1="322" y1="428" x2="322" y2="452"/>
+  </g>
+  <!-- side panel: what one chunk means -->
+  <rect x="440" y="150" width="306" height="290" rx="10" fill="#fff" stroke="#dde3ea"/>
+  <text x="456" y="176" font-weight="700" fill="#16324f" font-size="12.5">การส่งหนึ่ง object (ขั้น 5)</text>
+  <g font-size="11">
+    <text x="456" y="202">แบ่ง record เป็นชุด ชุดละ 300</text>
+    <rect x="456" y="212" width="26" height="22" rx="3" fill="#5b4bb7"/><rect x="486" y="212" width="26" height="22" rx="3" fill="#5b4bb7"/><rect x="516" y="212" width="26" height="22" rx="3" fill="#5b4bb7"/><rect x="546" y="212" width="26" height="22" rx="3" fill="#5b4bb7"/><rect x="576" y="212" width="12" height="22" rx="3" fill="#b9b0ea"/>
+    <text x="598" y="228" font-size="10.5" fill="#5b6676">300 · 300 · 300 · 300 · 50</text>
+    <text x="456" y="258">ต่อหนึ่งชุด</text>
+    <text x="470" y="278" font-size="10.5">ตรวจขนาด ต้องไม่เกิน 200,000 byte</text>
+    <text x="470" y="296" font-size="10.5">POST <tspan class="mono">{ "data": [ ... ] }</tspan></text>
+    <text x="470" y="314" font-size="10.5">ได้ <tspan font-weight="700">accepted: true</tspan> ไปชุดถัดไป</text>
+    <text x="470" y="332" font-size="10.5">429 / 5xx / timeout: รอ 2 วินาที ลองใหม่ สูงสุด 3 ครั้ง</text>
+    <text x="470" y="350" font-size="10.5">400 / 401 / 403 / 404: หยุดทันที ไม่ลองซ้ำ</text>
+    <rect x="456" y="368" width="276" height="58" rx="6" fill="#fdecea"/>
+    <text x="468" y="390" font-size="10.5" fill="#b3261e" font-weight="700">ชุดใดล้ม แหล่งนั้นหยุด</text>
+    <text x="468" y="408" font-size="10.5" fill="#1c2533">ไม่เลื่อน watermark ของแหล่งนั้น รอบหน้า</text>
+    <text x="468" y="422" font-size="10.5" fill="#1c2533">ส่งใหม่ทั้งหมด อีกแหล่งยังทำงานตามปกติ</text>
+  </g>
+  <path d="M400 360 C420 360 420 300 438 300" stroke="#8b98a8" stroke-dasharray="3 3" fill="none"/>
+</svg>
+<figcaption>ภาพที่ 2 · ลำดับการทำงานหนึ่งรอบ แหล่ง SAP และ Oracle ส่งแยกกันและเก็บ watermark ของตัวเอง</figcaption>
+</figure>
+
+<table class="tight">
+  <thead><tr><th style="width:6%">ขั้น</th><th style="width:30%">ทำอะไร</th><th>รายละเอียด</th></tr></thead>
+  <tbody>
+    <tr><td>1</td><td>โหลด watermark</td><td>เวลาที่อ่านถึงในรอบก่อน แยกตามแหล่ง ถ้ายังไม่มี (ครั้งแรก) ใช้ <code>1900-01-01</code> = อ่านทั้งหมด</td></tr>
+    <tr><td>2</td><td>อ่านข้อมูลที่เปลี่ยน</td><td>SQL กรอง <code>LAST_CHANGED &gt;= watermark</code> บันทึกเวลาของฐานข้อมูลต้นทางก่อนอ่าน เพื่อใช้เป็น watermark ใหม่</td></tr>
+    <tr><td>3</td><td>แปลงเป็น canonical</td><td>ทำตามกฎในข้อ 6 ได้ 3 รายการ (ลูกค้า, สมาชิก, คำสั่งซื้อ) และรายการ reject</td></tr>
+    <tr><td>4</td><td>บันทึก reject</td><td>ต่อท้ายไฟล์ <code>rejects-yyyyMMdd.jsonl</code> ของวันนั้น (วันที่ตามเวลาไทย)</td></tr>
+    <tr><td>5</td><td>ส่งเข้า Data Cloud</td><td>ทีละ object ทีละชุด ถ้าแหล่งนั้นส่งครบทุกชุดจึงเก็บ watermark ใหม่ของแหล่งนั้น</td></tr>
+    <tr><td>6</td><td>สรุปรอบ</td><td>log จำนวนที่ส่ง, จำนวนชุด, ขนาดชุดใหญ่สุด และผลของแต่ละแหล่ง</td></tr>
+  </tbody>
+</table>
+
+<!-- ====================================================== 4 -->
+<h2 class="section"><span class="num">4</span>Watermark การส่งซ้ำ และ retry</h2>
+<p class="lead">หลักการคือ "ส่งซ้ำได้ แต่ห้ามหาย" c360-sync อาจส่ง record เดิมซ้ำในบางกรณี จึงต้องให้ Data Cloud upsert ด้วย primary key ซึ่งทำให้การส่งซ้ำไม่สร้างข้อมูลซ้ำ</p>
+
+<figure>
+<svg viewBox="0 0 760 250" xmlns="http://www.w3.org/2000/svg" font-family="Sukhumvit Set, Thonburi, sans-serif" font-size="11.5">
+  <defs><marker id="c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#5b6676"/></marker></defs>
+  <line x1="20" y1="40" x2="740" y2="40" stroke="#5b6676" stroke-width="1.4" marker-end="url(#c)"/>
+  <g font-size="11" fill="#5b6676" text-anchor="middle">
+    <circle cx="80" cy="40" r="5" fill="#16324f"/><text x="80" y="25">รอบ 10:00</text>
+    <circle cx="320" cy="40" r="5" fill="#16324f"/><text x="320" y="25">รอบ 10:15</text>
+    <circle cx="560" cy="40" r="5" fill="#16324f"/><text x="560" y="25">รอบ 10:30</text>
+  </g>
+  <!-- SAP lane -->
+  <text x="20" y="84" font-weight="700" fill="#16324f">SAP</text>
+  <rect x="60" y="66" width="200" height="30" rx="6" fill="#e8f5e9" stroke="#2e7d32"/><text x="72" y="86">ส่งครบ · watermark → 10:00</text>
+  <rect x="300" y="66" width="200" height="30" rx="6" fill="#fdecea" stroke="#b3261e"/><text x="312" y="86">ชุดที่ 2 ล้ม · คงไว้ที่ 10:00</text>
+  <rect x="540" y="66" width="200" height="30" rx="6" fill="#e8f5e9" stroke="#2e7d32"/><text x="552" y="86">อ่านตั้งแต่ 10:00 ใหม่ · → 10:30</text>
+  <!-- Oracle lane -->
+  <text x="20" y="134" font-weight="700" fill="#16324f">Oracle</text>
+  <rect x="60" y="116" width="200" height="30" rx="6" fill="#e8f5e9" stroke="#2e7d32"/><text x="72" y="136">ส่งครบ · watermark → 10:00</text>
+  <rect x="300" y="116" width="200" height="30" rx="6" fill="#e8f5e9" stroke="#2e7d32"/><text x="312" y="136">ส่งครบ · watermark → 10:15</text>
+  <rect x="540" y="116" width="200" height="30" rx="6" fill="#e8f5e9" stroke="#2e7d32"/><text x="552" y="136">ส่งครบ · watermark → 10:30</text>
+  <rect x="60" y="166" width="680" height="72" rx="8" fill="#f4f7fa" stroke="#dde3ea"/>
+  <text x="76" y="188" font-weight="700" fill="#16324f">ผลที่ Data Cloud เห็น</text>
+  <text x="76" y="208">รอบ 10:30 ส่งข้อมูล SAP ที่ชุดแรกของรอบ 10:15 ส่งไปแล้วซ้ำอีกครั้ง Data Cloud upsert ทับด้วย primary key เดิม</text>
+  <text x="76" y="227" fill="#5b6676">ไม่มี record ไหนหาย และไม่มี record ซ้ำ ถ้า Data Stream ตั้ง primary key ถูกต้อง</text>
+</svg>
+<figcaption>ภาพที่ 3 · watermark แยกตามแหล่ง แหล่งที่ล้มไม่เลื่อน watermark และไม่ขวางอีกแหล่ง</figcaption>
+</figure>
+
+<h3>กรณีที่ c360-sync ส่ง record เดิมซ้ำ</h3>
+<table class="tight">
+  <thead><tr><th style="width:38%">กรณี</th><th>สาเหตุ</th></tr></thead>
+  <tbody>
+    <tr><td>record เปลี่ยนตรงเวลาขอบ watermark</td><td>SQL ใช้ <code>&gt;=</code> เพื่อไม่ให้ตกหล่น record ที่ขอบเวลาจึงถูกอ่านทั้งสองรอบ</td></tr>
+    <tr><td>แหล่งหนึ่งล้มกลางทาง</td><td>ชุดที่ส่งสำเร็จไปแล้วในรอบนั้นจะถูกส่งอีกครั้งในรอบถัดไป</td></tr>
+    <tr><td>รีเซ็ต watermark (โหลดใหม่ทั้งหมด)</td><td>ส่งข้อมูลทั้งหมดอีกครั้ง ใช้ตอนเริ่มส่งจริงครั้งแรกหรือแก้ปัญหา</td></tr>
+    <tr><td>สมาชิกที่แก้แค่คะแนน</td><td>record สมาชิกถูกส่งทั้งแถวเมื่อ <code>LOYALTY_MEMBERS</code> หรือ <code>MEMBER_POINTS</code> เปลี่ยน</td></tr>
+  </tbody>
+</table>
+
+<h3>การจัดการ error ตอนส่ง</h3>
+<table class="tight">
+  <thead><tr><th style="width:34%">สิ่งที่เกิด</th><th style="width:18%">ลองซ้ำ</th><th>ผล</th></tr></thead>
+  <tbody>
+    <tr><td>HTTP 429, 5xx, timeout, เชื่อมต่อไม่ได้</td><td>ได้ 3 ครั้ง ห่าง 2 วินาที</td><td>ถ้ายังล้ม: <code>MULE:RETRY_EXHAUSTED</code> แหล่งนั้นไม่เลื่อน watermark</td></tr>
+    <tr><td>HTTP 400 / 401 / 403 / 404</td><td>ไม่</td><td><code>C360:DATACLOUD_REJECTED</code> มักเกิดจาก schema, ชื่อ connector/object หรือสิทธิ์ไม่ถูกต้อง</td></tr>
+    <tr><td>ตอบกลับแต่ <code>accepted</code> ไม่เป็น <code>true</code></td><td>ไม่</td><td><code>C360:DATACLOUD_REJECTED</code></td></tr>
+    <tr><td>ชุดใหญ่เกิน 200,000 byte</td><td>ไม่ส่งเลย</td><td><code>C360:DATACLOUD_CHUNK_TOO_LARGE</code> ให้ลดขนาดชุด</td></tr>
+  </tbody>
+</table>
+
+<div class="callout warn">
+  <b class="t">"accepted: true" ยังไม่ได้แปลว่าข้อมูลอยู่ใน Data Cloud แล้ว</b>
+  <p>Ingestion API รับ request แล้วประมวลผลแบบ asynchronous (เอกสารปัจจุบันระบุประมาณทุก 3 นาที เอกสารเวอร์ชันเก่าระบุ 15 นาที) ถ้าข้อมูลใน request ไม่ตรง schema อาจถูกตัดทิ้งตอนประมวลผล การยืนยันว่าข้อมูลเข้าครบต้องนับใน Data Cloud (ข้อ 9)</p>
+</div>
+
+<!-- ====================================================== 5 -->
+<h2 class="section"><span class="num">5</span>Object ที่ส่งและการแปลง field</h2>
+<p class="lead">ทั้ง 3 object อยู่ใน Ingestion API connector เดียวชื่อ <code>SAP_Oracle_C360</code> schema อยู่ในไฟล์ <code>datacloud/c360-schema.yaml</code> (OpenAPI 3.0.3) ทุก object ส่งแยกกัน c360-sync ไม่ join ลูกค้าข้ามระบบ</p>
+
+<h3>5.1 customer_profile · ลูกค้าจาก SAP <span class="pill dc">Profile</span></h3>
+<table class="tight">
+  <thead><tr><th style="width:20%">Field</th><th style="width:12%">ชนิด</th><th style="width:25%">มาจาก</th><th>การแปลง</th></tr></thead>
+  <tbody>
+    <tr><td><b>customer_id</b> <span class="pill us">PK</span></td><td>string</td><td>KNA1.KUNNR</td><td><code>"SAP-"</code> + เลขลูกค้า 10 หลัก</td></tr>
+    <tr><td>sap_customer_no</td><td>string</td><td>KNA1.KUNNR</td><td>10 หลัก มี 0 นำหน้า ใช้จับคู่กับ loyalty_member</td></tr>
+    <tr><td>first_name / last_name</td><td>string</td><td>KNA1.NAME1 / NAME2</td><td>ตัดช่องว่างหน้าหลัง ว่างเป็น null</td></tr>
+    <tr><td>email</td><td>string</td><td>ADR6.SMTP_ADDR</td><td>ตัวเล็ก, trim, รูปแบบผิดเป็น null</td></tr>
+    <tr><td>phone</td><td>string</td><td>KNA1.TELF1</td><td>E.164 เช่น <code>081-234-5678</code> → <code>+66812345678</code></td></tr>
+    <tr><td>created_date</td><td>date</td><td>KNA1.ERDAT</td><td><code>yyyyMMdd</code> → <code>yyyy-MM-dd</code></td></tr>
+    <tr><td>source_system</td><td>string</td><td>คงที่</td><td><code>"SAP"</code></td></tr>
+    <tr><td><b>last_modified</b> <span class="pill us">Record modified</span></td><td>date-time</td><td>KNA1.LAST_CHANGED</td><td>แปลงเป็น UTC</td></tr>
+  </tbody>
+</table>
+
+<h3>5.2 loyalty_member · สมาชิกจาก Oracle Loyalty <span class="pill dc">Profile</span></h3>
+<table class="tight">
+  <thead><tr><th style="width:20%">Field</th><th style="width:12%">ชนิด</th><th style="width:25%">มาจาก</th><th>การแปลง</th></tr></thead>
+  <tbody>
+    <tr><td><b>member_id</b> <span class="pill us">PK</span></td><td>string</td><td>LOYALTY_MEMBERS.MEMBER_ID</td><td><code>"LOY-"</code> + เลขสมาชิก</td></tr>
+    <tr><td>sap_customer_no</td><td>string</td><td>SAP_CUSTOMER_NO</td><td>เติม 0 ให้ครบ 10 หลัก ไม่มีเป็น null</td></tr>
+    <tr><td>first_name / last_name</td><td>string</td><td>FIRST_NAME / LAST_NAME</td><td>trim</td></tr>
+    <tr><td>email / phone</td><td>string</td><td>EMAIL / MOBILE</td><td>กฎเดียวกับ customer_profile</td></tr>
+    <tr><td>tier</td><td>string</td><td>TIER</td><td><code>SILVER</code>, <code>GOLD</code>, <code>PLATINUM</code></td></tr>
+    <tr><td>points_balance</td><td>number</td><td>MEMBER_POINTS.POINTS_BALANCE</td><td>ไม่มีแถวคะแนนหรือติดลบ = reject</td></tr>
+    <tr><td>expiring_points</td><td>number</td><td>MEMBER_POINTS.EXPIRING_POINTS</td><td>ไม่มีเป็น 0</td></tr>
+    <tr><td>points_expiry_date</td><td>date</td><td>MEMBER_POINTS.EXPIRY_DATE</td><td><code>yyyy-MM-dd</code></td></tr>
+    <tr><td>source_system</td><td>string</td><td>คงที่</td><td><code>"ORACLE"</code></td></tr>
+    <tr><td><b>last_modified</b> <span class="pill us">Record modified</span></td><td>date-time</td><td>LAST_UPDATED</td><td>ค่าที่ใหม่กว่าระหว่างตารางสมาชิกกับตารางคะแนน แปลงเป็น UTC</td></tr>
+  </tbody>
+</table>
+
+<h3>5.3 sales_order · คำสั่งซื้อจาก SAP <span class="pill dc">Engagement</span></h3>
+<table class="tight">
+  <thead><tr><th style="width:20%">Field</th><th style="width:12%">ชนิด</th><th style="width:25%">มาจาก</th><th>การแปลง</th></tr></thead>
+  <tbody>
+    <tr><td><b>order_id</b> <span class="pill us">PK</span></td><td>string</td><td>VBAK.VBELN</td><td>ตามต้นฉบับ 10 หลัก</td></tr>
+    <tr><td>customer_id</td><td>string</td><td>VBAK.KUNNR</td><td><code>"SAP-"</code> + KUNNR ชี้ไปที่ customer_profile</td></tr>
+    <tr><td>sap_customer_no</td><td>string</td><td>VBAK.KUNNR</td><td>10 หลัก</td></tr>
+    <tr><td><b>order_datetime</b> <span class="pill us">Event time</span></td><td>date-time</td><td>VBAK.AUDAT</td><td>00:00 เวลาไทยของวันที่สั่ง แสดงเป็น UTC (17:00 ของวันก่อนหน้า)</td></tr>
+    <tr><td>net_amount</td><td>number</td><td>VBAK.NETWR</td><td>ว่างหรือติดลบ = reject</td></tr>
+    <tr><td>currency</td><td>string</td><td>VBAK.WAERK</td><td>เช่น <code>THB</code></td></tr>
+    <tr><td>status</td><td>string</td><td>VBAK.GBSTK</td><td>A = <code>OPEN</code>, B = <code>IN_PROCESS</code>, C = <code>DELIVERED</code>, อื่น ๆ = <code>UNKNOWN</code> (ชั่วคราว)</td></tr>
+    <tr><td>status_code</td><td>string</td><td>VBAK.GBSTK</td><td>ค่าดิบ</td></tr>
+    <tr><td>item_count</td><td>number</td><td>VBAP</td><td>จำนวนรายการสินค้าในคำสั่งซื้อ</td></tr>
+    <tr><td>source_system</td><td>string</td><td>คงที่</td><td><code>"SAP"</code></td></tr>
+    <tr><td><b>last_modified</b> <span class="pill us">Record modified</span></td><td>date-time</td><td>VBAK.LAST_CHANGED</td><td>แปลงเป็น UTC</td></tr>
+  </tbody>
+</table>
+
+<div class="callout">
+  <b class="t">รูปแบบข้อมูลที่ส่ง</b>
+  <ul>
+    <li><b>date:</b> <code>yyyy-MM-dd</code> เช่น <code>2021-03-15</code></li>
+    <li><b>date-time:</b> UTC แบบ <code>yyyy-MM-dd'T'HH:mm:ss.SSS'Z'</code> เช่น <code>2026-12-04T03:15:00.000Z</code> (= 10:15 เวลาไทย) ตามที่ Ingestion API กำหนด</li>
+    <li><b>ค่าที่ไม่มีหรือใช้ไม่ได้:</b> ส่งเป็น <code>null</code></li>
+    <li><b>ชื่อ field:</b> ตรงกับ schema ทุกตัว (ตัวเล็ก, ขีดล่าง) ถ้าชื่อไม่ตรง Data Cloud จะเห็นเป็นค่าว่าง</li>
+  </ul>
+</div>
+
+<!-- ====================================================== 6 -->
+<h2 class="section"><span class="num">6</span>กฎทำความสะอาดข้อมูลและ reject</h2>
+<p class="lead">record ที่ผ่านกฎทุกข้อจะถูกส่ง record ที่ไม่ผ่านกฎบังคับจะไม่ถูกส่ง และถูกบันทึกลงไฟล์ reject พร้อมเหตุผล ส่วนค่าที่ใช้ไม่ได้แต่ไม่บังคับจะถูกส่งเป็น null</p>
+
+<table>
+  <thead><tr><th style="width:44%">กฎ</th><th style="width:22%">ใช้กับ</th><th>ถ้าไม่ผ่าน</th></tr></thead>
+  <tbody>
+    <tr><td>อีเมล: trim, ตัวเล็ก, ต้องเป็นรูปแบบ <code>x@y.z</code></td><td>ลูกค้า, สมาชิก</td><td>email = null</td></tr>
+    <tr><td>เบอร์โทร: แปลงเป็น E.164 (<code>0…</code> → <code>+66…</code>) และต้องผ่าน <code>^\+[1-9][0-9]{7,14}$</code></td><td>ลูกค้า, สมาชิก</td><td>phone = null</td></tr>
+    <tr><td>ต้องมีอีเมลหรือเบอร์ที่ใช้ได้อย่างน้อยหนึ่งอย่าง (ไม่เช่นนั้น Identity Resolution จับคู่ไม่ได้)</td><td>ลูกค้า, สมาชิก</td><td><b>reject</b> <code>no valid email or phone</code></td></tr>
+    <tr><td>ต้องมีแถวคะแนน</td><td>สมาชิก</td><td><b>reject</b> <code>no points record</code></td></tr>
+    <tr><td>คะแนนต้องไม่ติดลบ</td><td>สมาชิก</td><td><b>reject</b> <code>negative points balance</code></td></tr>
+    <tr><td>วันที่สั่งซื้อต้องถูกต้อง</td><td>คำสั่งซื้อ</td><td><b>reject</b> <code>invalid order date</code></td></tr>
+    <tr><td>ยอดเงินต้องมีและไม่ติดลบ</td><td>คำสั่งซื้อ</td><td><b>reject</b> <code>missing amount</code> / <code>negative amount</code></td></tr>
+    <tr><td>รหัสสถานะ GBSTK ที่ไม่รู้จัก</td><td>คำสั่งซื้อ</td><td>status = <code>UNKNOWN</code> (ยังส่ง)</td></tr>
+  </tbody>
+</table>
+
+<h3>ไฟล์ reject</h3>
+<p>อยู่ที่ <code>~/c360-poc/rejects/rejects-yyyyMMdd.jsonl</code> หนึ่งบรรทัดต่อ record เขียน<b>ก่อน</b>ส่งเข้า Data Cloud เพราะ watermark จะเลื่อนผ่าน record เหล่านี้ไปแล้ว ถ้าไม่บันทึกไว้จะหาย</p>
+<div class="codehead">ตัวอย่างจากการโหลดครั้งแรก (1 ใน 6 บรรทัด)</div>
+<pre>{<span class="k">"run_id"</span>: <span class="s">"83c4217b-c08e-49e6-8a30-20cfa56e3052"</span>, <span class="k">"object"</span>: <span class="s">"customer_profile"</span>, <span class="k">"id"</span>: <span class="s">"SAP-0000104300"</span>, <span class="k">"reason"</span>: <span class="s">"no valid email or phone"</span>, <span class="k">"rejected_at"</span>: <span class="s">"2026-12-09T02:56:44.180Z"</span>}</pre>
+<p class="small">ลูกค้า SAP-0000104300 (วิไล บุญมา) ใน SAP ไม่มีทั้งอีเมลและเบอร์โทร เมื่อแก้ข้อมูลใน SAP และ <code>LAST_CHANGED</code> เปลี่ยน รอบถัดไปจะอ่านและส่งเองโดยอัตโนมัติ</p>
+
+<div class="callout">
+  <b class="t">ผลของข้อมูลชุด POC</b>
+  <p>ลูกค้า 500 ราย ส่ง 494 reject 6 (ทั้งหมดเป็นกรณีทดสอบ TC-05 ไม่มีช่องทางติดต่อ) · สมาชิก 440 ส่งครบ · คำสั่งซื้อ 3,000 ส่งครบ (สถานะ A 17, B 23, C 2,960)</p>
+</div>
+
+<!-- ====================================================== 7 -->
+<h2 class="section"><span class="num">7</span>ตัวอย่างข้อมูลที่ส่งจริง</h2>
+<p class="lead">ตัวอย่างนี้ใช้ลูกค้าคนเดียวกันที่อยู่ในทั้งสองระบบ: <b>สมชาย ใจดี</b> (SAP 0000104523, สมาชิก 88017) ค่าทุกตัวมาจากข้อมูลชุด POC จริง</p>
+
+<h3>7.1 จากแถวในระบบต้นทางถึงข้อมูลที่ส่ง</h3>
+<div class="grid2">
+  <div class="card">
+    <h4>SAP: KNA1 + ADR6</h4>
+<pre style="margin:0">KUNNR        <span class="s">0000104523</span>
+NAME1        <span class="s">" สมชาย"</span>
+NAME2        <span class="s">ใจดี</span>
+TELF1        <span class="s">081-234-5678</span>
+ERDAT        <span class="s">20210315</span>
+SMTP_ADDR    <span class="s">Somchai.J@Example.com</span>
+LAST_CHANGED <span class="s">2026-12-04 10:15:00 +07:00</span></pre>
+  </div>
+  <div class="card">
+    <h4>customer_profile ที่ส่ง</h4>
+<pre style="margin:0">{
+  <span class="k">"customer_id"</span>: <span class="s">"SAP-0000104523"</span>,
+  <span class="k">"sap_customer_no"</span>: <span class="s">"0000104523"</span>,
+  <span class="k">"first_name"</span>: <span class="s">"สมชาย"</span>,
+  <span class="k">"last_name"</span>: <span class="s">"ใจดี"</span>,
+  <span class="k">"email"</span>: <span class="s">"somchai.j@example.com"</span>,
+  <span class="k">"phone"</span>: <span class="s">"+66812345678"</span>,
+  <span class="k">"created_date"</span>: <span class="s">"2021-03-15"</span>,
+  <span class="k">"source_system"</span>: <span class="s">"SAP"</span>,
+  <span class="k">"last_modified"</span>: <span class="s">"2026-12-04T03:15:00.000Z"</span>
+}</pre>
+  </div>
+</div>
+<p class="small" style="margin-top:2mm">สิ่งที่เปลี่ยน: ตัดช่องว่างหน้าชื่อ, อีเมลเป็นตัวเล็ก, เบอร์เป็น E.164, วันที่เป็น ISO, เวลาเป็น UTC (10:15 เวลาไทย = 03:15Z)</p>
+
+<div class="grid2" style="margin-top:3mm">
+  <div class="card">
+    <h4>Oracle: LOYALTY_MEMBERS + MEMBER_POINTS</h4>
+<pre style="margin:0">MEMBER_ID        <span class="n">88017</span>
+SAP_CUSTOMER_NO  <span class="s">104523</span>
+FIRST_NAME       <span class="s">สมชาย</span>
+LAST_NAME        <span class="s">ใจดี</span>
+EMAIL            <span class="s">somchai.j@example.com</span>
+MOBILE           <span class="s">66812345678</span>
+TIER             <span class="s">GOLD</span>
+POINTS_BALANCE   <span class="n">12450</span>
+EXPIRING_POINTS  <span class="n">1200</span>
+EXPIRY_DATE      <span class="s">2026-12-31</span>
+LAST_UPDATED     <span class="s">2026-12-04 10:20:00 +07:00</span></pre>
+  </div>
+  <div class="card">
+    <h4>loyalty_member ที่ส่ง</h4>
+<pre style="margin:0">{
+  <span class="k">"member_id"</span>: <span class="s">"LOY-88017"</span>,
+  <span class="k">"sap_customer_no"</span>: <span class="s">"0000104523"</span>,
+  <span class="k">"first_name"</span>: <span class="s">"สมชาย"</span>,
+  <span class="k">"last_name"</span>: <span class="s">"ใจดี"</span>,
+  <span class="k">"email"</span>: <span class="s">"somchai.j@example.com"</span>,
+  <span class="k">"phone"</span>: <span class="s">"+66812345678"</span>,
+  <span class="k">"tier"</span>: <span class="s">"GOLD"</span>,
+  <span class="k">"points_balance"</span>: <span class="n">12450</span>,
+  <span class="k">"expiring_points"</span>: <span class="n">1200</span>,
+  <span class="k">"points_expiry_date"</span>: <span class="s">"2026-12-31"</span>,
+  <span class="k">"source_system"</span>: <span class="s">"ORACLE"</span>,
+  <span class="k">"last_modified"</span>: <span class="s">"2026-12-04T03:20:00.000Z"</span>
+}</pre>
+  </div>
+</div>
+<p class="small" style="margin-top:2mm">สิ่งที่เปลี่ยน: เลข SAP เติม 0 เป็น 10 หลักให้ตรงกับ customer_profile, เบอร์ <code>66812345678</code> เป็น <code>+66812345678</code></p>
+
+<div class="grid2" style="margin-top:3mm">
+  <div class="card">
+    <h4>SAP: VBAK + VBAP</h4>
+<pre style="margin:0">VBELN        <span class="s">0000041187</span>
+KUNNR        <span class="s">0000104523</span>
+AUDAT        <span class="s">20261128</span>
+NETWR        <span class="n">8990</span>
+WAERK        <span class="s">THB</span>
+GBSTK        <span class="s">C</span>
+LAST_CHANGED <span class="s">2026-12-01 16:40:00 +07:00</span>
+VBAP         <span class="c">1 รายการ: POSNR 10</span>
+             <span class="c">MAT-200145 เครื่องฟอกอากาศ</span>
+             <span class="c">รุ่น A2 · 1 EA · 8,990</span></pre>
+  </div>
+  <div class="card">
+    <h4>sales_order ที่ส่ง</h4>
+<pre style="margin:0">{
+  <span class="k">"order_id"</span>: <span class="s">"0000041187"</span>,
+  <span class="k">"customer_id"</span>: <span class="s">"SAP-0000104523"</span>,
+  <span class="k">"sap_customer_no"</span>: <span class="s">"0000104523"</span>,
+  <span class="k">"order_datetime"</span>: <span class="s">"2026-11-27T17:00:00.000Z"</span>,
+  <span class="k">"net_amount"</span>: <span class="n">8990</span>,
+  <span class="k">"currency"</span>: <span class="s">"THB"</span>,
+  <span class="k">"status"</span>: <span class="s">"DELIVERED"</span>,
+  <span class="k">"status_code"</span>: <span class="s">"C"</span>,
+  <span class="k">"item_count"</span>: <span class="n">1</span>,
+  <span class="k">"source_system"</span>: <span class="s">"SAP"</span>,
+  <span class="k">"last_modified"</span>: <span class="s">"2026-12-01T09:40:00.000Z"</span>
+}</pre>
+  </div>
+</div>
+<p class="small" style="margin-top:2mm"><code>order_datetime</code> คือ 28 พ.ย. 00:00 เวลาไทย ซึ่งตรงกับ 27 พ.ย. 17:00 UTC รายงานใน Data Cloud ที่ตัดวันตาม UTC จะเห็นคำสั่งซื้อนี้เป็นวันที่ 27</p>
+
+<h3>7.2 HTTP request ที่ c360-sync ส่ง</h3>
+<p>หนึ่ง request ต่อหนึ่งชุด (สูงสุด 300 record) ของหนึ่ง object ตัวอย่างนี้ตัดให้เหลือ 1 record</p>
+<pre><span class="x">POST</span> https://{tenant-endpoint}/api/v1/ingest/sources/<span class="s">SAP_Oracle_C360</span>/<span class="s">customer_profile</span>
+Authorization: Bearer <span class="c">&lt;Data Cloud access token ที่ connector ได้จาก OAuth JWT&gt;</span>
+Content-Type: application/json
+
+{
+  <span class="k">"data"</span>: [
+    {
+      <span class="k">"customer_id"</span>: <span class="s">"SAP-0000104523"</span>,
+      <span class="k">"sap_customer_no"</span>: <span class="s">"0000104523"</span>,
+      <span class="k">"first_name"</span>: <span class="s">"สมชาย"</span>,
+      <span class="k">"last_name"</span>: <span class="s">"ใจดี"</span>,
+      <span class="k">"email"</span>: <span class="s">"somchai.j@example.com"</span>,
+      <span class="k">"phone"</span>: <span class="s">"+66812345678"</span>,
+      <span class="k">"created_date"</span>: <span class="s">"2021-03-15"</span>,
+      <span class="k">"source_system"</span>: <span class="s">"SAP"</span>,
+      <span class="k">"last_modified"</span>: <span class="s">"2026-12-04T03:15:00.000Z"</span>
+    }
+    <span class="c">, ... สูงสุด 300 record</span>
+  ]
+}</pre>
+<div class="codehead">คำตอบที่คาดหวัง</div>
+<pre>HTTP/1.1 202 Accepted
+{ <span class="k">"accepted"</span>: <span class="x">true</span> }</pre>
+
+<h3>7.3 จำนวน request ของการโหลดครั้งแรก</h3>
+<table class="tight">
+  <thead><tr><th>Object</th><th>Record</th><th>Request (ชุดละ 300)</th><th>ขนาดชุดใหญ่สุด (วัดจริง)</th></tr></thead>
+  <tbody>
+    <tr><td>customer_profile</td><td>494</td><td>2</td><td>87,631 byte</td></tr>
+    <tr><td>sales_order</td><td>3,000</td><td>10</td><td>89,253 byte</td></tr>
+    <tr><td>loyalty_member</td><td>440</td><td>2</td><td>103,216 byte</td></tr>
+    <tr><td><b>รวม</b></td><td><b>3,934</b></td><td><b>14</b></td><td>ขีดจำกัด 200 KB ต่อ request</td></tr>
+  </tbody>
+</table>
+<p class="small">รอบปกติ (incremental) ส่งเฉพาะ record ที่เปลี่ยน ส่วนใหญ่ 0 ถึง 1 request ต่อ object ถ้าไม่มีอะไรเปลี่ยนจะไม่เรียก API เลย</p>
+
+<h3>7.4 Data Cloud จะรวมเป็นโปรไฟล์เดียวอย่างไร</h3>
+<figure>
+<svg viewBox="0 0 760 250" xmlns="http://www.w3.org/2000/svg" font-family="Sukhumvit Set, Thonburi, sans-serif" font-size="11.5">
+  <defs><marker id="d" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#5b4bb7"/></marker></defs>
+  <rect x="10" y="14" width="230" height="94" rx="9" fill="#fff" stroke="#0f7c80" stroke-width="1.4"/>
+  <text x="24" y="36" font-weight="700" fill="#0f7c80">customer_profile</text>
+  <text x="24" y="56">SAP-0000104523 · สมชาย ใจดี</text>
+  <text x="24" y="74" fill="#5b6676" font-size="10.5">sap_customer_no 0000104523</text>
+  <text x="24" y="92" fill="#5b6676" font-size="10.5">somchai.j@example.com · +66812345678</text>
+  <rect x="10" y="132" width="230" height="94" rx="9" fill="#fff" stroke="#0f7c80" stroke-width="1.4"/>
+  <text x="24" y="154" font-weight="700" fill="#0f7c80">loyalty_member</text>
+  <text x="24" y="174">LOY-88017 · สมชาย ใจดี · GOLD</text>
+  <text x="24" y="192" fill="#5b6676" font-size="10.5">sap_customer_no 0000104523</text>
+  <text x="24" y="210" fill="#5b6676" font-size="10.5">somchai.j@example.com · +66812345678</text>
+  <rect x="290" y="56" width="190" height="128" rx="9" fill="#f4f7fa" stroke="#dde3ea"/>
+  <text x="304" y="80" font-weight="700" fill="#16324f">Match rules (ข้อเสนอ)</text>
+  <text x="304" y="104">1 · เลขลูกค้า SAP ตรงกัน</text>
+  <text x="304" y="126">2 · อีเมล (normalized) ตรงกัน</text>
+  <text x="304" y="148">3 · เบอร์โทร E.164 ตรงกัน</text>
+  <text x="304" y="170" fill="#5b6676" font-size="10.5">ข้อใดข้อหนึ่งตรง = คนเดียวกัน</text>
+  <rect x="530" y="70" width="220" height="100" rx="10" fill="#5b4bb7"/>
+  <text x="546" y="96" font-weight="700" fill="#fff" font-size="12.5">Unified Individual</text>
+  <text x="546" y="118" fill="#fff">สมชาย ใจดี</text>
+  <text x="546" y="138" fill="#fff" opacity=".9" font-size="10.5">SAP-0000104523 + LOY-88017</text>
+  <text x="546" y="156" fill="#fff" opacity=".9" font-size="10.5">GOLD · 12,450 คะแนน</text>
+  <rect x="530" y="196" width="220" height="42" rx="8" fill="#fff" stroke="#b9b0ea"/>
+  <text x="544" y="214" font-weight="700">sales_order 0000041187</text>
+  <text x="544" y="230" fill="#5b6676" font-size="10.5">8,990 THB · ผูกกับ SAP-0000104523</text>
+  <g stroke="#5b4bb7" stroke-width="1.5" fill="none" marker-end="url(#d)">
+    <path d="M240 60 C265 60 265 100 288 104"/><path d="M240 180 C265 180 265 140 288 136"/><path d="M480 120 L528 120"/>
+    <path d="M640 194 L640 172"/>
+  </g>
+</svg>
+<figcaption>ภาพที่ 4 · ลูกค้าคนเดียวกันจากสองระบบถูกรวมเป็น Unified Individual คำสั่งซื้อผูกกับโปรไฟล์ผ่าน customer_id</figcaption>
+</figure>
+
+<!-- ====================================================== 8 -->
+<h2 class="section"><span class="num">8</span>สิ่งที่ทีม Data Cloud ต้องเตรียม</h2>
+<p class="lead">เรียงตามลำดับที่ต้องทำ ข้อ 8.1 ถึง 8.2 เป็นของทีม Data Cloud ข้อ 8.3 เป็นของ Salesforce admin ข้อ 8.4 ถึง 8.5 ทำหลังข้อมูลเข้าแล้วได้</p>
+
+<h3>8.1 Ingestion API connector <span class="pill dc">ทีม Data Cloud</span></h3>
+<ul class="check">
+  <li>Data Cloud Setup &gt; Ingestion API &gt; New ตั้งชื่อ <code>SAP_Oracle_C360</code> (ต้องตรงตัว c360-sync ใช้ชื่อนี้ใน URL)</li>
+  <li>Upload Files: ไฟล์ <code>c360-schema.yaml</code> (แนบมากับเอกสารนี้) แล้วตรวจว่าได้ 3 object คือ <code>customer_profile</code>, <code>loyalty_member</code>, <code>sales_order</code></li>
+  <li>ตรวจชนิด field ตรงตามข้อ 5 โดยเฉพาะ field ชนิด date กับ date-time</li>
+</ul>
+
+<h3>8.2 Data Stream หนึ่งตัวต่อ object <span class="pill dc">ทีม Data Cloud</span></h3>
+<table>
+  <thead><tr><th>Object</th><th>Category</th><th>Primary key</th><th>Event time field</th><th>Record modified field</th></tr></thead>
+  <tbody>
+    <tr><td><code>customer_profile</code></td><td>Profile</td><td><code>customer_id</code></td><td>-</td><td><code>last_modified</code></td></tr>
+    <tr><td><code>loyalty_member</code></td><td>Profile</td><td><code>member_id</code></td><td>-</td><td><code>last_modified</code></td></tr>
+    <tr><td><code>sales_order</code></td><td>Engagement</td><td><code>order_id</code></td><td><code>order_datetime</code></td><td><code>last_modified</code></td></tr>
+  </tbody>
+</table>
+<div class="callout risk">
+  <b class="t">ต้องยืนยัน: sales_order (Engagement) upsert ด้วย order_id ได้หรือไม่</b>
+  <p>c360-sync อาจส่งคำสั่งซื้อเดิมซ้ำ (ข้อ 4) และสถานะคำสั่งซื้อเปลี่ยนได้ (OPEN → DELIVERED) ถ้า stream แบบ Engagement ไม่ upsert ด้วย primary key จะได้คำสั่งซื้อซ้ำ ถ้าเป็นเช่นนั้น ขอให้ทีมเสนอ category หรือวิธีอื่นที่เหมาะสม</p>
+</div>
+
+<h3>8.3 Connected App สำหรับ OAuth 2.0 JWT Bearer <span class="pill wait">Salesforce admin</span></h3>
+<ul class="check">
+  <li>สร้าง Connected App เปิด Enable OAuth Settings</li>
+  <li>ติ๊ก <b>Use digital signatures</b> แล้วอัปโหลด <code>c360-datacloud.crt</code> (ทีม MuleSoft ส่งให้ SHA-256 fingerprint ขึ้นต้น <code>A4:5E:B3:DE</code> ลงท้าย <code>C3:EF:53</code>)</li>
+  <li>OAuth scopes: <code>cdp_ingest_api</code> (Manage Data Cloud Ingestion API data), <code>api</code>, <code>refresh_token offline_access</code></li>
+  <li>Policies: Permitted Users = <b>Admin approved users are pre-authorized</b> แล้วเพิ่ม profile หรือ permission set ของ user ที่ c360-sync ใช้</li>
+  <li>user นั้นต้องมีสิทธิ์ใน Data Cloud ที่ ingest ข้อมูลผ่าน Ingestion API ได้ (permission set ตามที่ทีมกำหนด)</li>
+</ul>
+
+<h3>8.4 Mapping ไป Data Model Object (ข้อเสนอ) <span class="pill dc">ทีม Data Cloud</span></h3>
+<table class="tight">
+  <thead><tr><th style="width:26%">DMO / field</th><th style="width:25%">customer_profile</th><th style="width:25%">loyalty_member</th><th>sales_order</th></tr></thead>
+  <tbody>
+    <tr><td>Individual · Individual Id</td><td><code>customer_id</code></td><td><code>member_id</code></td><td>-</td></tr>
+    <tr><td>Individual · First / Last Name</td><td><code>first_name</code> / <code>last_name</code></td><td><code>first_name</code> / <code>last_name</code></td><td>-</td></tr>
+    <tr><td>Contact Point Email</td><td><code>email</code></td><td><code>email</code></td><td>-</td></tr>
+    <tr><td>Contact Point Phone</td><td><code>phone</code> (E.164)</td><td><code>phone</code> (E.164)</td><td>-</td></tr>
+    <tr><td>Party Identification (เลขลูกค้า SAP)</td><td><code>sap_customer_no</code></td><td><code>sap_customer_no</code></td><td>-</td></tr>
+    <tr><td>Sales Order</td><td>-</td><td>-</td><td><code>order_id</code>, <code>order_datetime</code>, <code>net_amount</code>, <code>currency</code>, <code>status</code></td></tr>
+    <tr><td>Sales Order · ลูกค้า</td><td>-</td><td>-</td><td><code>customer_id</code> → Individual Id ของ customer_profile</td></tr>
+    <tr><td>ข้อมูลสมาชิก (tier, คะแนน)</td><td>-</td><td><code>tier</code>, <code>points_balance</code>, <code>expiring_points</code>, <code>points_expiry_date</code></td><td>-</td></tr>
+  </tbody>
+</table>
+<p class="small">ข้อมูลสมาชิก (tier, คะแนน) จะ map ไป DMO ของ loyalty หรือ custom DMO ให้ทีม Data Cloud เลือกตาม data model ที่ใช้</p>
+
+<h3>8.5 Identity Resolution ruleset (ข้อเสนอ) <span class="pill dc">ทีม Data Cloud</span></h3>
+<table class="tight">
+  <thead><tr><th style="width:8%">ลำดับ</th><th style="width:36%">Match rule</th><th>เหตุผล</th></tr></thead>
+  <tbody>
+    <tr><td>1</td><td>Exact: Party Identification (เลขลูกค้า SAP)</td><td>แม่นยำที่สุด ทั้งสอง object เป็น 10 หลักมี 0 นำหน้าแล้ว จับคู่ตรงตัวได้</td></tr>
+    <tr><td>2</td><td>Exact Normalized: Email</td><td>สมาชิกบางคนไม่มีเลข SAP อีเมลเป็นตัวเล็กและ trim แล้ว</td></tr>
+    <tr><td>3</td><td>Exact Normalized: Phone</td><td>เบอร์เป็น E.164 ทั้งสองระบบ</td></tr>
+  </tbody>
+</table>
+<p class="small">Reconciliation rule แนะนำ Last Updated (ใช้ <code>last_modified</code>) สำหรับชื่อ อีเมล เบอร์ ให้ทีม Data Cloud ปรับตามนโยบายข้อมูล</p>
+
+<h3>8.6 ค่าที่ต้องส่งกลับให้ทีม MuleSoft</h3>
+<table class="tight">
+  <thead><tr><th style="width:32%">ค่า</th><th style="width:24%">จาก</th><th>ใช้ทำอะไร</th></tr></thead>
+  <tbody>
+    <tr><td>Consumer Key ของ Connected App</td><td>Salesforce admin</td><td>ตั้งค่า connector (เก็บแบบเข้ารหัส)</td></tr>
+    <tr><td>Username ที่ใช้ ingest</td><td>Salesforce admin</td><td>subject ของ JWT</td></tr>
+    <tr><td>Production หรือ Sandbox</td><td>Salesforce admin</td><td>เลือก <code>login.salesforce.com</code> หรือ <code>test.salesforce.com</code></td></tr>
+    <tr><td>Data space</td><td>ทีม Data Cloud</td><td>ค่าเริ่มต้น <code>default</code></td></tr>
+    <tr><td>ยืนยันชื่อ connector และ Data Stream พร้อมแล้ว</td><td>ทีม Data Cloud</td><td>เริ่มส่งจริง (ข้อ 9)</td></tr>
+  </tbody>
+</table>
+<div class="callout warn">
+  <b class="t">ห้ามส่งไฟล์ private key</b>
+  <p>ทีม MuleSoft ส่งให้เฉพาะ <code>c360-datacloud.crt</code> (public certificate) ไฟล์ <code>.jks</code> และรหัสผ่านอยู่ในเครื่องที่รัน c360-sync เท่านั้น และไม่อยู่ใน git</p>
+</div>
+
+<!-- ====================================================== 9 -->
+<h2 class="section"><span class="num">9</span>การทดสอบรับงาน</h2>
+<p class="lead">ทำร่วมกันระหว่างทีม MuleSoft และทีม Data Cloud หลังข้อ 8.1 ถึง 8.3 เสร็จ</p>
+
+<table>
+  <thead><tr><th style="width:6%">#</th><th style="width:38%">ขั้นตอน</th><th style="width:16%">ใครทำ</th><th>เกณฑ์ผ่าน</th></tr></thead>
+  <tbody>
+    <tr><td>1</td><td>ตั้งค่า connector, เปลี่ยน <code>ingest.mode</code> เป็น <code>live</code></td><td>MuleSoft</td><td>MUnit ผ่านครบ แอป start ได้</td></tr>
+    <tr><td>2</td><td>รีเซ็ต watermark (โหมด <code>off</code> เลื่อน watermark ไปแล้ว) แล้วรันหนึ่งรอบ</td><td>MuleSoft</td><td>log: <code>sent</code> 494 / 3,000 / 440, <code>sap=OK oracle=OK</code>, reject 6</td></tr>
+    <tr><td>3</td><td>รอการประมวลผล (3 ถึง 15 นาที) แล้วนับ record ในแต่ละ Data Stream</td><td>Data Cloud</td><td>customer_profile 494, loyalty_member 440, sales_order 3,000</td></tr>
+    <tr><td>4</td><td>เปิด record ตัวอย่างในข้อ 7</td><td>Data Cloud</td><td>ค่าตรงตามข้อ 7 ทุก field, เวลาเป็น UTC, field ที่เป็น null ไม่ทำให้ error</td></tr>
+    <tr><td>5</td><td>รีเซ็ต watermark แล้วรันซ้ำ</td><td>ทั้งสอง</td><td>จำนวนใน Data Cloud ไม่เพิ่ม (upsert ทำงาน)</td></tr>
+    <tr><td>6</td><td>แก้ข้อมูลหนึ่งแถวใน oracle-sim (เช่น คะแนนของ 88017) รอรอบถัดไป</td><td>ทั้งสอง</td><td>Data Cloud ได้ค่าใหม่ log ส่งแค่ 1 record</td></tr>
+    <tr><td>7</td><td>รัน Identity Resolution</td><td>Data Cloud</td><td>SAP-0000104523 กับ LOY-88017 รวมเป็น Unified Individual เดียว</td></tr>
+  </tbody>
+</table>
+
+<h3>log ที่คาดหวังในขั้นที่ 2</h3>
+<pre style="font-size:7.1pt"><span class="c">[run-id] start sap_watermark=1900-01-01T00:00:00.000+07:00 oracle_watermark=1900-01-01T00:00:00.000+07:00</span>
+[run-id] read customers=500 orders=3000 order_items=5932 members=440
+[run-id] canonical customer_profile=494 loyalty_member=440 sales_order=3000 rejects=6 {"customer_profile": 6}
+[run-id] rejects=6 written to ~/c360-poc/rejects/rejects-20261209.jsonl
+[run-id] live customer_profile sent=494 chunks=2 max_bytes=87631
+[run-id] live sales_order sent=3000 chunks=10 max_bytes=89253
+[run-id] live loyalty_member sent=440 chunks=2 max_bytes=103216
+[run-id] done in ... ms, <span class="s">sap=OK oracle=OK</span>, sap_watermark=... oracle_watermark=...</pre>
+
+
+<h3>ถ้าไม่ผ่าน ดูจาก log</h3>
+<table class="tight">
+  <thead><tr><th style="width:42%">ข้อความใน log</th><th>สาเหตุที่น่าจะเป็น</th></tr></thead>
+  <tbody>
+    <tr><td><code>DATACLOUD_REJECTED ... 401</code> / <code>403</code></td><td>Connected App, certificate, scope หรือสิทธิ์ของ user ไม่ถูกต้อง</td></tr>
+    <tr><td><code>DATACLOUD_REJECTED ... 404</code></td><td>ชื่อ connector หรือ object ไม่ตรง (<code>SAP_Oracle_C360</code> / ชื่อ object ตัวเล็ก)</td></tr>
+    <tr><td><code>DATACLOUD_REJECTED ... 400</code></td><td>ข้อมูลไม่ตรง schema เช่น ชนิด field</td></tr>
+    <tr><td><code>MULE:RETRY_EXHAUSTED</code></td><td>Data Cloud ตอบ 429/5xx ติดกัน รอแล้วรันใหม่ ข้อมูลไม่หายเพราะ watermark ไม่เลื่อน</td></tr>
+    <tr><td>log ผ่านแต่จำนวนใน Data Cloud ไม่ครบ</td><td>ดู error ของ Data Stream ใน Data Cloud มักเป็นชนิดข้อมูลหรือรูปแบบวันที่</td></tr>
+  </tbody>
+</table>
+
+<!-- ====================================================== 10 -->
+<h2 class="section"><span class="num">10</span>สถานะ เรื่องที่รอ และคำถามที่ต้องตอบ</h2>
+
+<h3>เรื่องที่รอ</h3>
+<table>
+  <thead><tr><th style="width:36%">เรื่อง</th><th style="width:20%">ใคร</th><th>หมายเหตุ</th></tr></thead>
+  <tbody>
+    <tr><td>Ingestion API connector + Data Stream 3 ตัว</td><td>ทีม Data Cloud</td><td>ข้อ 8.1, 8.2</td></tr>
+    <tr><td>Connected App (JWT) + Consumer Key + username</td><td>Salesforce admin</td><td>ข้อ 8.3, 8.6</td></tr>
+    <tr><td>ตั้งค่า connector ใน c360-sync และส่งจริง</td><td>ทีม MuleSoft</td><td>ทำได้ภายในวันเดียวหลังได้ค่าจากข้อ 8.6</td></tr>
+    <tr><td>SAP จริง: ชื่อ field ของ BAPI, sales org, วิธีอ่านเฉพาะที่เปลี่ยน</td><td>ทีม SAP</td><td>POC ใช้ SAP จำลอง การเปลี่ยนไป SAP จริงไม่กระทบฝั่ง Data Cloud</td></tr>
+  </tbody>
+</table>
+
+<h3>คำถามที่ต้องการคำตอบ</h3>
+<table>
+  <thead><tr><th style="width:6%">#</th><th style="width:44%">คำถาม</th><th style="width:18%">ถาม</th><th>ถ้าไม่ได้คำตอบ</th></tr></thead>
+  <tbody>
+    <tr><td>1</td><td>Data Stream แบบ Engagement upsert <code>sales_order</code> ด้วย <code>order_id</code> ได้หรือไม่</td><td>ทีม Data Cloud</td><td>การทดสอบข้อ 9.5 ไม่ผ่าน อาจได้คำสั่งซื้อซ้ำ</td></tr>
+    <tr><td>2</td><td><code>order_datetime</code> เป็น UTC ทำให้รายงานรายวันเห็นคำสั่งซื้อเร็วขึ้นหนึ่งวัน รับได้หรือไม่ หรือรายงานจะใช้เวลาไทย</td><td>ทีม Data Cloud / ผู้ใช้รายงาน</td><td>ตัวเลขรายวันอาจไม่ตรงกับ SAP</td></tr>
+    <tr><td>3</td><td>ต้องการรายการสินค้าในคำสั่งซื้อ (<code>sales_order_item</code>) หรือไม่</td><td>ทีม Data Cloud / ธุรกิจ</td><td>ส่งเฉพาะหัวคำสั่งซื้อและจำนวนรายการ</td></tr>
+    <tr><td>4</td><td>การแปลง GBSTK เป็นสถานะ (C รวมคำสั่งซื้อที่ถูกยกเลิกด้วย)</td><td>ทีม SAP</td><td>สถานะ <code>DELIVERED</code> อาจรวมคำสั่งซื้อที่ยกเลิก</td></tr>
+    <tr><td>5</td><td>ข้อมูลสมาชิก (tier, คะแนน) จะ map ไป DMO ไหน</td><td>ทีม Data Cloud</td><td>เห็นข้อมูลใน DLO แต่ยังไม่อยู่ใน Unified Profile</td></tr>
+  </tbody>
+</table>
+
+<!-- ====================================================== APPENDIX -->
+<h2 class="section"><span class="num">ก</span>ภาคผนวก</h2>
+
+<h3>ก.1 ไฟล์ที่แนบ / อ้างอิง</h3>
+<table class="tight">
+  <thead><tr><th style="width:38%">ไฟล์</th><th>เนื้อหา</th></tr></thead>
+  <tbody>
+    <tr><td><code>datacloud/c360-schema.yaml</code></td><td>Ingestion API schema (OpenAPI 3.0.3) สำหรับอัปโหลดในข้อ 8.1</td></tr>
+    <tr><td><code>datacloud/README.md</code></td><td>สรุปสำหรับ consultant (Data Stream, mapping, รูปแบบข้อมูล)</td></tr>
+    <tr><td><code>docs/datacloud-ingest-plan.md</code></td><td>แผนและการออกแบบฝั่ง MuleSoft</td></tr>
+    <tr><td><code>c360-datacloud.crt</code></td><td>certificate สำหรับ Connected App (ส่งแยก)</td></tr>
+    <tr><td>Source code</td><td>https://github.com/SWx91/c360-sync</td></tr>
+  </tbody>
+</table>
+
+<h3>ก.2 ค่า config ที่เกี่ยวข้อง (<code>config-poc.yaml</code>)</h3>
+<table class="tight">
+  <thead><tr><th style="width:32%">ค่า</th><th style="width:26%">ตอนนี้</th><th>ความหมาย</th></tr></thead>
+  <tbody>
+    <tr><td><code>schedule.frequency</code></td><td>15</td><td>นาทีต่อรอบ</td></tr>
+    <tr><td><code>ingest.mode</code></td><td><code>off</code></td><td><code>off</code> = log อย่างเดียว, <code>live</code> = ส่งจริง</td></tr>
+    <tr><td><code>ingest.sourceName</code></td><td><code>SAP_Oracle_C360</code></td><td>ชื่อ Ingestion API connector</td></tr>
+    <tr><td><code>ingest.chunkSize</code></td><td>300</td><td>record ต่อ request</td></tr>
+    <tr><td><code>ingest.maxBytes</code></td><td>200000</td><td>ขนาดสูงสุดต่อ request</td></tr>
+    <tr><td><code>ingest.maxRetries</code> / <code>retryMillis</code></td><td>3 / 2000</td><td>retry เมื่อ 429/5xx/timeout</td></tr>
+    <tr><td><code>datacloud.audienceUrl</code></td><td><code>https://login.salesforce.com</code></td><td>sandbox ใช้ <code>https://test.salesforce.com</code></td></tr>
+    <tr><td><code>datacloud.dataSpace</code></td><td><code>default</code></td><td>data space ใน Data Cloud</td></tr>
+    <tr><td><code>rejects.dir</code></td><td><code>~/c360-poc/rejects</code></td><td>ที่เก็บไฟล์ reject</td></tr>
+  </tbody>
+</table>
+
+<h3>ก.3 Error type ของ c360-sync</h3>
+<table class="tight">
+  <thead><tr><th style="width:42%">Type</th><th style="width:12%">Retry</th><th>ความหมาย</th></tr></thead>
+  <tbody>
+    <tr><td><code>C360:DATACLOUD_NOT_CONFIGURED</code></td><td>ไม่</td><td>ตั้ง <code>live</code> แต่ยังไม่ได้ตั้งค่า connector</td></tr>
+    <tr><td><code>C360:DATACLOUD_REJECTED</code></td><td>ไม่</td><td>Data Cloud ตอบ 4xx หรือไม่ accepted</td></tr>
+    <tr><td><code>C360:DATACLOUD_CHUNK_TOO_LARGE</code></td><td>ไม่</td><td>ชุดเกิน <code>ingest.maxBytes</code></td></tr>
+    <tr><td><code>MULE:RETRY_EXHAUSTED</code></td><td>-</td><td>retry ครบแล้วยังล้ม (429/5xx/timeout)</td></tr>
+    <tr><td><code>C360:SAP_RFC_NOT_CONFIGURED</code></td><td>ไม่</td><td>ตั้ง <code>sap.mode=rfc</code> แต่ยังไม่มี SAP Connector</td></tr>
+  </tbody>
+</table>
+
+<h3>ก.4 ข้อจำกัดของ Ingestion API ที่ใช้ในการออกแบบ</h3>
+<table class="tight">
+  <thead><tr><th style="width:36%">ข้อจำกัด</th><th>ค่า</th></tr></thead>
+  <tbody>
+    <tr><td>ขนาดต่อ request (streaming)</td><td>ไม่เกิน 200 KB</td></tr>
+    <tr><td>อัตรา request</td><td>250 request ต่อวินาทีรวมทุก object (เกินจะได้ 429)</td></tr>
+    <tr><td>รูปแบบ date-time</td><td>ISO 8601 UTC <code>yyyy-MM-dd'T'HH:mm:ss.SSS'Z'</code></td></tr>
+    <tr><td>การประมวลผล</td><td>asynchronous ประมาณทุก 3 นาที (เอกสารเก่าระบุ 15 นาที)</td></tr>
+  </tbody>
+</table>
+<p class="small">ที่มา: Salesforce Developers, "Get Started with Ingestion API" และ "Streaming Ingestion" (Data Cloud Ingestion API reference)</p>
+
+</body>
+</html>
