@@ -3,6 +3,7 @@
  * แปลงผลจาก sap-extract และ oracle-extract เป็น canonical schema แล้วแยก record ที่ไม่ผ่านไป rejects
  * input : { sap: { customers, orders }, oracle: { members } }
  * output: { customers, loyalty_members, sales_orders, rejects: [ { object, id, reason } ] }
+ * เวลา (order_datetime, last_modified) เป็น UTC Zulu ตามที่ Data Cloud กำหนด
  * ไม่ join ลูกค้าข้ามระบบ: แต่ละ object ส่งแยกให้ Identity Resolution จับคู่ใน Data Cloud
  */
 output application/java
@@ -31,7 +32,7 @@ var customers = (sap.customers default []) map (c) -> do {
     phone: normPhone(c.TELF1),
     created_date: sapDate(c.ERDAT),
     source_system: "SAP",
-    last_modified: c.LAST_CHANGED
+    last_modified: toUtc(c.LAST_CHANGED)
   }
   ---
   { record: r, reasons: contactReason(r) }
@@ -50,7 +51,7 @@ var members = (ora.members default []) map (m) -> do {
     expiring_points: toNumber(m.EXPIRING_POINTS) default 0,
     points_expiry_date: blankToNull(m.EXPIRY_DATE),
     source_system: "ORACLE",
-    last_modified: m.LAST_UPDATED
+    last_modified: toUtc(m.LAST_UPDATED)
   }
   ---
   {
@@ -73,7 +74,7 @@ var orders = (sap.orders default []) map (o) -> do {
     status_code: blankToNull(o.GBSTK),
     item_count: sizeOf(o.ITEMS default []),
     source_system: "SAP",
-    last_modified: o.LAST_CHANGED
+    last_modified: toUtc(o.LAST_CHANGED)
   }
   ---
   {

@@ -105,8 +105,8 @@ var rows = if (vars.kunnr == "0000104523") [
                                is="#[MunitTools::equalTo({customer_id: 'SAP-0000104523', sap_customer_no: '0000104523', first_name: 'สมชาย', last_name: 'ใจดี', email: 'somchai.j@example.com', phone: '+66812345678', source_system: 'SAP'})]"/>
       <munit-tools:assert-that expression="#[payload.customers[0].created_date as String]" is="#[MunitTools::equalTo('2021-03-15')]"/>
       <munit-tools:assert-that expression="#[payload.sales_orders[0] - 'last_modified']"
-                               is="#[MunitTools::equalTo({order_id: '0000041187', customer_id: 'SAP-0000104523', sap_customer_no: '0000104523', order_datetime: '2026-11-28T00:00:00+07:00', net_amount: 8990, currency: 'THB', status: 'DELIVERED', status_code: 'C', item_count: 1, source_system: 'SAP'})]"/>
-      <munit-tools:assert-that expression="#[payload.customers[0].last_modified == vars.sapNow]" is="#[MunitTools::equalTo(true)]"/>
+                               is="#[MunitTools::equalTo({order_id: '0000041187', customer_id: 'SAP-0000104523', sap_customer_no: '0000104523', order_datetime: '2026-11-27T17:00:00.000Z', net_amount: 8990, currency: 'THB', status: 'DELIVERED', status_code: 'C', item_count: 1, source_system: 'SAP'})]"/>
+      <munit-tools:assert-that expression="#[payload.customers[0].last_modified == dwl::Normalize::toUtc(vars.sapNow)]" is="#[MunitTools::equalTo(true)]"/>
     </munit:validation>
   </munit:test>
 

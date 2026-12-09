@@ -26,7 +26,8 @@ import * from dwl::Normalize
   tc03: ["081-234-5678", "66812345678", "(081) 234 5678", "+66 81 234 5678", "0812345678"] map normPhone($),
   badPhone: [normPhone("12345"), normPhone(""), normPhone(null), normPhone("0"), normPhone("abc"), normPhone("1234567890")],
   pad: [pad10("104523"), pad10(" 104523 "), pad10(""), pad10(null)],
-  dates: [sapDate("20210315"), sapDate("00000000"), sapDate("2021031"), sapDate(null), sapDateTime("20261128")]
+  dates: [sapDate("20210315"), sapDate("00000000"), sapDate("2021031"), sapDate(null), sapDateTime("20261128")],
+  utc: [toUtc("2026-12-04T10:15:00.000+07:00"), toUtc("2026-12-04T03:15:00.000Z"), toUtc("x"), toUtc(""), toUtc(null)]
 }]]></ee:set-payload></ee:message>
       </ee:transform>
     </munit:execution>
@@ -36,7 +37,8 @@ import * from dwl::Normalize
       <munit-tools:assert-that expression="#[payload.tc03 distinctBy $]" is="#[MunitTools::equalTo(['+66812345678'])]"/>
       <munit-tools:assert-that expression="#[payload.badPhone]" is="#[MunitTools::equalTo([null, null, null, null, null, null])]"/>
       <munit-tools:assert-that expression="#[payload.pad]" is="#[MunitTools::equalTo(['0000104523', '0000104523', null, null])]"/>
-      <munit-tools:assert-that expression="#[payload.dates]" is="#[MunitTools::equalTo(['2021-03-15', null, null, null, '2026-11-28T00:00:00+07:00'])]"/>
+      <munit-tools:assert-that expression="#[payload.dates]" is="#[MunitTools::equalTo(['2021-03-15', null, null, null, '2026-11-27T17:00:00.000Z'])]"/>
+      <munit-tools:assert-that expression="#[payload.utc]" is="#[MunitTools::equalTo(['2026-12-04T03:15:00.000Z', '2026-12-04T03:15:00.000Z', null, null, null])]"/>
     </munit:validation>
   </munit:test>
 
@@ -57,8 +59,12 @@ import * from dwl::Normalize
       <munit-tools:assert-that expression="#[(payload.customers ++ payload.loyalty_members) filter ($.email != null and ($.email != lower(trim($.email))))]" is="#[MunitTools::equalTo([])]"/>
       <munit-tools:assert-that expression="#[(payload.customers filter ($.sap_customer_no == '0000104523'))[0] - 'last_modified' - 'created_date']" is="#[MunitTools::equalTo({customer_id: 'SAP-0000104523', sap_customer_no: '0000104523', first_name: 'สมชาย', last_name: 'ใจดี', email: 'somchai.j@example.com', phone: '+66812345678', source_system: 'SAP'})]"/>
       <munit-tools:assert-that expression="#[(payload.loyalty_members filter ($.member_id == 'LOY-88017'))[0].sap_customer_no]" is="#[MunitTools::equalTo('0000104523')]"/>
-      <munit-tools:assert-that expression="#[(payload.sales_orders filter ($.order_id == '0000041187'))[0] - 'last_modified']" is="#[MunitTools::equalTo({order_id: '0000041187', customer_id: 'SAP-0000104523', sap_customer_no: '0000104523', order_datetime: '2026-11-28T00:00:00+07:00', net_amount: 8990, currency: 'THB', status: 'DELIVERED', status_code: 'C', item_count: 1, source_system: 'SAP'})]"/>
+      <munit-tools:assert-that expression="#[(payload.sales_orders filter ($.order_id == '0000041187'))[0] - 'last_modified']" is="#[MunitTools::equalTo({order_id: '0000041187', customer_id: 'SAP-0000104523', sap_customer_no: '0000104523', order_datetime: '2026-11-27T17:00:00.000Z', net_amount: 8990, currency: 'THB', status: 'DELIVERED', status_code: 'C', item_count: 1, source_system: 'SAP'})]"/>
       <munit-tools:assert-that expression="#[payload.customers filter ($.last_modified == null)]" is="#[MunitTools::equalTo([])]"/>
+      <!-- Data Cloud: date-time ต้องเป็น UTC Zulu -->
+      <munit-tools:assert-that expression="#[((payload.customers ++ payload.loyalty_members ++ payload.sales_orders) flatMap [$.last_modified, $.order_datetime]) filter ($ != null and !($ matches /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/))]" is="#[MunitTools::equalTo([])]"/>
+      <munit-tools:assert-that expression="#[(payload.customers ++ payload.loyalty_members ++ payload.sales_orders) filter ($.last_modified == null)]" is="#[MunitTools::equalTo([])]"/>
+      <munit-tools:assert-that expression="#[((payload.customers map $.created_date) ++ (payload.loyalty_members map $.points_expiry_date)) filter ($ != null and !(($ as String) matches /^\d{4}-\d{2}-\d{2}$/))]" is="#[MunitTools::equalTo([])]"/>
     </munit:validation>
   </munit:test>
 

@@ -36,7 +36,8 @@ c360-sync ส่งซ้ำได้: watermark ใช้ `>=` และกา�
 ## 4. รูปแบบข้อมูล
 
 - `date`: `yyyy-MM-dd` เช่น `2021-03-15`
-- `date-time`: ISO 8601 มี offset เช่น `2026-12-04T10:15:00.000+07:00`
+- `date-time`: ISO 8601 UTC Zulu `yyyy-MM-dd'T'HH:mm:ss.SSS'Z'` ตามที่ Ingestion API กำหนด เช่น `2026-12-04T03:15:00.000Z` (= 10:15 เวลาไทย)
+- `sales_order.order_datetime` คือ 00:00 เวลาไทยของ `AUDAT` จึงเป็น 17:00Z ของวันก่อนหน้า เช่น AUDAT `20261128` -> `2026-11-27T17:00:00.000Z`
 - ค่าที่ไม่มีหรือใช้ไม่ได้ (อีเมลหรือเบอร์ผิดรูปแบบ) ส่งเป็น null
 - record ที่ไม่มีทั้งอีเมลและเบอร์ หรือข้อมูลบังคับผิด ไม่ถูกส่ง ไปอยู่ใน reject ของ c360-sync แทน
 - `sales_order.status` ยังเป็นค่าชั่วคราว (A = OPEN, B = IN_PROCESS, C = DELIVERED) ค่าดิบอยู่ใน `status_code`

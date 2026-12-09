@@ -15,7 +15,7 @@ Mule app ของ POC Customer 360: อ่าน SAP จำลอง (schema `S
 | `src/main/mule/oracle-extract.xml` | สมาชิก + คะแนน (LEFT JOIN) ที่เปลี่ยนตั้งแต่ watermark → `{ members, watermark }` |
 | `src/main/mule/error-handling.xml` | ยังว่าง (สัปดาห์ 3) |
 | `src/main/resources/dwl/canonical.dwl` | แปลงเป็น `customers`, `loyalty_members`, `sales_orders` และแยก `rejects` (object, id, reason) |
-| `src/main/resources/dwl/Normalize.dwl` | ฟังก์ชัน `normEmail`, `normPhone` (E.164), `pad10`, `sapDate`, `toNumber` |
+| `src/main/resources/dwl/Normalize.dwl` | ฟังก์ชัน `normEmail`, `normPhone` (E.164), `pad10`, `sapDate`, `sapDateTime`, `toUtc` (UTC Zulu สำหรับ Data Cloud), `toNumber` |
 | `src/main/resources/dwl/bapi-customers.dwl`, `bapi-orders.dwl` | แปลงผล BAPI (XML) เป็นสัญญาเดียวกับโหมด sim |
 | `src/main/resources/dwl/sapsim-to-bapi.dwl` | จัดแถว SAPSIM เป็นโครงที่ adapter คืน คงชื่อ field SAP, รวม VBAP เป็น `ITEMS`, trim `WAERK` |
 | `src/main/resources/config-poc.yaml` | DB, `sap.mode`, schedule, watermark, `orderStatus` (GBSTK → สถานะ ชั่วคราว) |

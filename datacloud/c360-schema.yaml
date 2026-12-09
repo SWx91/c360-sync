@@ -33,7 +33,7 @@ components:
         last_modified:
           type: string
           format: date-time
-          description: KNA1.LAST_CHANGED (record modified field)
+          description: KNA1.LAST_CHANGED เป็น UTC (record modified field)
     loyalty_member:
       type: object
       properties:
@@ -68,7 +68,7 @@ components:
         last_modified:
           type: string
           format: date-time
-          description: ค่าที่ใหม่กว่าระหว่าง LOYALTY_MEMBERS.LAST_UPDATED กับ MEMBER_POINTS.LAST_UPDATED
+          description: ค่าที่ใหม่กว่าระหว่าง LOYALTY_MEMBERS.LAST_UPDATED กับ MEMBER_POINTS.LAST_UPDATED เป็น UTC
     sales_order:
       type: object
       properties:
@@ -83,7 +83,7 @@ components:
         order_datetime:
           type: string
           format: date-time
-          description: VBAK-AUDAT เวลา 00:00 +07:00 (event time)
+          description: VBAK-AUDAT เวลา 00:00 เวลาไทย แสดงเป็น UTC เช่น 2026-11-27T17:00:00.000Z (event time)
         net_amount:
           type: number
         currency:
@@ -102,4 +102,4 @@ components:
         last_modified:
           type: string
           format: date-time
-          description: VBAK.LAST_CHANGED (record modified field)
+          description: VBAK.LAST_CHANGED เป็น UTC (record modified field)
