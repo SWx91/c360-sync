@@ -1,8 +1,63 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
       xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
       xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd">
 
-  <!-- reject, retry และแจ้งเตือน (สัปดาห์ 2-3) -->
+  <!--
+    Error types ของ c360-sync
+    | type                               | retry | ความหมาย                                                   |
+    | C360:SAP_RFC_NOT_CONFIGURED        | ไม่   | sap.mode = rfc แต่ยังไม่มี SAP Connector                  |
+    | C360:DATACLOUD_NOT_CONFIGURED      | ไม่   | ingest.mode = live แต่ยังไม่มี DataCloud_Config           |
+    | C360:DATACLOUD_REJECTED            | ไม่   | Data Cloud ตอบ error ที่ retry ไม่ช่วย (400/401/403/404) หรือ accepted != true |
+    | C360:DATACLOUD_CHUNK_TOO_LARGE     | ไม่   | ชุดเกิน ingest.maxBytes                                   |
+    | MULE:RETRY_EXHAUSTED               | -     | retry ครบ ${ingest.maxRetries} ครั้งแล้วยังล้ม (429/5xx/timeout) |
+    error ทั้งหมดนี้ทำให้แหล่งนั้นไม่เลื่อน watermark (c360-publish ใน datacloud-ingest.xml)
 
+    retry เมื่อ identifier ของ error type (ไม่สนใจ namespace) อยู่ใน retryable หรือ HTTP status เป็น 429/5xx
+    ชื่อ identifier มาจาก error type ของ mule4-sdc-connector 1.4.0
+  -->
+
+  <!--
+    ส่งหนึ่งชุด: payload = { data: [...] } (application/json), vars.dcObject = ชื่อ object
+    จุดเรียก Data Cloud คือ raise-error doc:id="dc-insert-objects" (โครง ยังไม่มี Connected App)
+    - MUnit mock จุดนี้ด้วย doc:id (datacloud-ingest-test-suite.xml)
+    - เมื่อได้ Connected App: แทน raise-error ด้วย sdc:insert-objects (คง doc:id เดิม)
+        sourceNameUriParam="${ingest.sourceName}" objectNameUriParam="#[vars.dcObject]" config-ref="DataCloud_Config"
+      ชื่อ element/attribute ให้ยืนยันใน Studio ตอนลาก component
+  -->
+  <sub-flow name="dc-insert-with-retry" doc:name="dc-insert-with-retry">
+    <set-variable variableName="dcFatal" value="#[null]" doc:name="dcFatal = null"/>
+    <until-successful maxRetries="${ingest.maxRetries}" millisBetweenRetries="${ingest.retryMillis}" doc:name="Retry 429/5xx">
+      <try doc:name="insert + จัดประเภท error">
+        <raise-error doc:id="dc-insert-objects" doc:name="Data Cloud insertObjects"
+                     type="C360:DATACLOUD_NOT_CONFIGURED" description="ingest.mode = live แต่ยังไม่ได้ตั้งค่า DataCloud_Config"/>
+        <choice doc:name="accepted?">
+          <when expression="#[payload.accepted != true]">
+            <raise-error type="C360:DATACLOUD_REJECTED" doc:name="Not accepted"
+                         description="#['Data Cloud did not accept ' ++ vars.dcObject ++ ': ' ++ write(payload, 'application/json', {indent: false})]"/>
+          </when>
+        </choice>
+        <error-handler>
+          <on-error-propagate doc:name="retryable: ให้ until-successful ลองใหม่"
+                              when="#[(['CONNECTIVITY', 'TIMEOUT', 'TOO_MANY_REQUESTS', 'INTERNAL_SERVER_ERROR', 'SERVER_ERROR', 'SERVICE_UNAVAILABLE', 'BAD_GATEWAY', 'GATEWAY_TIMEOUT'] contains error.errorType.identifier) or ((error.errorMessage.attributes.statusCode default 0) as Number) == 429 or ((error.errorMessage.attributes.statusCode default 0) as Number) &gt;= 500]">
+            <logger level="WARN" doc:name="Log retry"
+                    message="#['[' ++ correlationId ++ '] ' ++ vars.dcObject ++ ' retryable ' ++ error.errorType.namespace ++ ':' ++ error.errorType.identifier ++ ' ' ++ (error.description default '')]"/>
+          </on-error-propagate>
+          <on-error-continue doc:name="ไม่ retry: จำไว้แล้วออกจาก loop">
+            <set-variable variableName="dcFatal" doc:name="dcFatal"
+                          value="#[output application/java --- { identifier: error.errorType.identifier, description: error.errorType.namespace ++ ':' ++ error.errorType.identifier ++ ' ' ++ (error.description default '') }]"/>
+          </on-error-continue>
+        </error-handler>
+      </try>
+    </until-successful>
+    <choice doc:name="ล้มแบบไม่ retry?">
+      <when expression="#[vars.dcFatal.identifier == 'DATACLOUD_NOT_CONFIGURED']">
+        <raise-error type="C360:DATACLOUD_NOT_CONFIGURED" description="#[vars.dcFatal.description]" doc:name="Not configured"/>
+      </when>
+      <when expression="#[vars.dcFatal != null]">
+        <raise-error type="C360:DATACLOUD_REJECTED" description="#[vars.dcFatal.description]" doc:name="Rejected"/>
+      </when>
+    </choice>
+  </sub-flow>
 </mule>

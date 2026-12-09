@@ -1,6 +1,6 @@
 # Implementation plan: ส่งข้อมูลเข้า Data Cloud (สัปดาห์ 2)
 
-สถานะ: ร่าง 2026-12-09 · ขอบเขต: ขั้น ④ ของ `c360-sync-flow` และการย้ายขั้น ⑤ (บันทึก watermark)
+สถานะ: 2026-12-09 ข้อ 1-5 เสร็จ (โหมด `off`), ข้อ 6-7 รอ Connected App และ connector ใน Data Cloud · ขอบเขต: ขั้น ④ ของ `c360-sync-flow` และการย้ายขั้น ⑤ (บันทึก watermark)
 
 ```
 Scheduler (15 นาที)
@@ -134,23 +134,33 @@ mock `sdc:insert-objects` ทุก test ไม่ต้องมี Data Cloud 
 | `ingest-off-mode` | `ingest.mode=off` ไม่เรียก `insertObjects` เลย |
 | `ingest-failure-keeps-watermark` | ชุดที่ 2 ของ `sales_order` ล้ม -> `sap_watermark` ไม่เปลี่ยน |
 | `ingest-sources-independent` | SAP ล้ม -> `oracle_watermark` ยังเลื่อน |
-| `ingest-retry-then-success` | 429 หนึ่งครั้งแล้วสำเร็จ -> watermark เลื่อน |
+| `ingest-retry-exhausted` | 429 ทุกครั้ง -> ลอง 4 ครั้งต่อแหล่ง, `MULE:RETRY_EXHAUSTED`, ไม่เลื่อน watermark |
+| `ingest-not-accepted`, `ingest-live-not-configured`, `ingest-chunk-too-large` | ล้มแบบไม่ retry ทั้งสามแบบ |
 | `ingest-no-retry-on-400` | 400 -> เรียกครั้งเดียว, แหล่งนั้นล้ม |
 | `rejects-persisted` | reject ถูกบันทึกก่อนส่ง และถูกบันทึกแม้การส่งล้ม |
 | `canonical-full-load` (มีอยู่แล้ว) | รันกับ `ingest.mode=off`, ผลเหมือนเดิม |
+
+### 4.1 ต่างจากแผนเดิม
+
+- จุดเรียก Data Cloud เป็น `raise-error` ที่มี `doc:id` คงที่ (แบบเดียวกับ `sap.mode=rfc`) แทนการใส่ `sdc:insert-objects` ไว้เลย
+  เพราะ `DataCloud_Config` ที่ยังไม่มี keystore อาจทำให้แอปเริ่มไม่ได้ใน Studio
+- ไม่มี test "429 หนึ่งครั้งแล้วสำเร็จ": error ที่ออกจาก `then-call` flow ของ MUnit 3.7 กลายเป็น `MULE:UNKNOWN` เสมอ
+  จึงจำลอง 429 ได้เฉพาะแบบ `then-return` ที่คืน error ทุกครั้ง (`ingest-retry-exhausted`) การลองใหม่แล้วสำเร็จเป็นพฤติกรรมปกติของ `until-successful`
+- `rejects.dir` เป็น path เต็ม (`~/c360-poc/rejects`) และสร้างโฟลเดอร์ให้เอง เพราะ `workingDir` ของ File connector ต้องมีอยู่ก่อน
+- ขนาดจริงของ full load (dry-run): ชุดใหญ่สุด `loyalty_member` 103,216 byte, `sales_order` 89,253, `customer_profile` 87,631 ต่อ 300 record
 
 ## 5. ลำดับงาน
 
 | # | งาน | ต้องรอ |
 |---|---|---|
 | 1 | ~~แปลงเวลาเป็น UTC, config `ingest.*`, `clear_data`=NEVER~~ (เสร็จ) | - |
-| 2 | บันทึก reject เป็นไฟล์ JSONL (ข้อ 3.5) | - |
-| 3 | `datacloud-ingest.xml` + `ingest.mode=off` + ย้ายจุดบันทึก watermark | - |
-| 4 | `error-handling.xml` + error types | - |
-| 5 | MUnit ชุดทดสอบ Data Cloud (ข้อ 4) | - |
-| 6 | `DataCloud_Config` แบบ `oauth-jwt` + secrets | Salesforce admin: Connected App |
+| 2 | ~~บันทึก reject เป็นไฟล์ JSONL (ข้อ 3.5)~~ (เสร็จ) | - |
+| 3 | ~~`datacloud-ingest.xml` + `ingest.mode=off` + ย้ายจุดบันทึก watermark~~ (เสร็จ) | - |
+| 4 | ~~`error-handling.xml` + error types~~ (เสร็จ) | - |
+| 5 | ~~MUnit ชุดทดสอบ Data Cloud (ข้อ 4)~~ (เสร็จ 10 test) | - |
+| 6 | `DataCloud_Config` แบบ `oauth-jwt` + secrets แล้วแทน `raise-error doc:id="dc-insert-objects"` ใน `error-handling.xml` ด้วย `sdc:insert-objects` (คง `doc:id` เดิม MUnit จึงใช้ต่อได้) | Salesforce admin: Connected App |
 | 7 | ส่งจริงครั้งแรก (ข้อ 6) | consultant: connector `SAP_Oracle_C360` + Data Stream 3 ตัว |
-| 8 | อัปเดต README, `datacloud/README.md`, หน้า pipeline | - |
+| 8 | ~~README~~ (เสร็จ), `datacloud/README.md`, หน้า pipeline, plan doc | - |
 
 ข้อ 2-5 ไม่ต้องรอใคร
 

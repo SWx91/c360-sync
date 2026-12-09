@@ -12,9 +12,8 @@
         http://www.mulesoft.org/schema/mule/os http://www.mulesoft.org/schema/mule/os/current/mule-os.xsd">
 
   <!--
-    หนึ่งรอบ: อ่าน watermark แยกต่อแหล่ง -> อ่าน SAP และ Oracle พร้อมกัน -> log จำนวน -> เก็บ watermark ใหม่
-    สัปดาห์ 2 จะเพิ่ม canonical.dwl และการส่งเข้า Data Cloud ตรงจุดที่ทำเครื่องหมายไว้
-    และย้ายการเก็บ watermark ของแต่ละแหล่งไปไว้หลังส่ง object ของแหล่งนั้นสำเร็จ
+    หนึ่งรอบ: อ่าน watermark แยกต่อแหล่ง -> อ่าน SAP และ Oracle พร้อมกัน -> canonical.dwl
+    -> c360-publish (datacloud-ingest.xml): บันทึก reject, ส่งเข้า Data Cloud และเก็บ watermark ของแต่ละแหล่งหลังส่งแหล่งนั้นสำเร็จ
   -->
   <flow name="c360-sync-flow" maxConcurrency="1" doc:name="c360-sync-flow">
     <scheduler doc:name="Every ${schedule.frequency} minutes">
@@ -63,16 +62,9 @@ output application/java
     <logger level="INFO" doc:name="Log canonical"
             message="#['[' ++ correlationId ++ '] canonical customer_profile=' ++ (sizeOf(payload.customers) as String) ++ ' loyalty_member=' ++ (sizeOf(payload.loyalty_members) as String) ++ ' sales_order=' ++ (sizeOf(payload.sales_orders) as String) ++ ' rejects=' ++ (sizeOf(payload.rejects) as String) ++ (if (isEmpty(payload.rejects)) '' else ' ' ++ write((payload.rejects groupBy $.object) mapObject ((v, k) -> { (k): sizeOf(v) }), 'application/json', {indent: false}))]"/>
 
-    <!-- สัปดาห์ 2: publish-rejects -> ส่ง customer_profile, loyalty_member, sales_order เข้า Data Cloud
-         แล้วเก็บ watermark ของแต่ละแหล่งหลังส่ง object ของแหล่งนั้นสำเร็จ -->
+    <flow-ref name="c360-publish" doc:name="c360-publish"/>
 
-    <os:store key="sap_watermark" objectStore="watermarkStore" doc:name="Set sap_watermark">
-      <os:value><![CDATA[#[vars.newSapWatermark]]]></os:value>
-    </os:store>
-    <os:store key="oracle_watermark" objectStore="watermarkStore" doc:name="Set oracle_watermark">
-      <os:value><![CDATA[#[vars.newOracleWatermark]]]></os:value>
-    </os:store>
     <logger level="INFO" doc:name="Log end"
-            message="#['[' ++ correlationId ++ '] done in ' ++ ((now() - vars.runStartedAt) as Number {unit: 'milliseconds'} as String) ++ ' ms, new sap_watermark=' ++ vars.newSapWatermark ++ ' oracle_watermark=' ++ vars.newOracleWatermark]"/>
+            message="#['[' ++ correlationId ++ '] done in ' ++ ((now() - vars.runStartedAt) as Number {unit: 'milliseconds'} as String) ++ ' ms, sap=' ++ vars.ingestResult.sap ++ ' oracle=' ++ vars.ingestResult.oracle ++ ', sap_watermark=' ++ (if (vars.ingestResult.sap == 'OK') vars.newSapWatermark else vars.sapWatermark ++ ' (kept)') ++ ' oracle_watermark=' ++ (if (vars.ingestResult.oracle == 'OK') vars.newOracleWatermark else vars.oracleWatermark ++ ' (kept)')]"/>
   </flow>
 </mule>

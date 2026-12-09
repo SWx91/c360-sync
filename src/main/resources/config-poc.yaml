@@ -25,3 +25,8 @@ ingest:
   mode: "off"            # off = log อย่างเดียว (ยังไม่มี Connected App), live = ส่งจริง
   sourceName: "SAP_Oracle_C360"
   chunkSize: "300"       # record ต่อ request: streaming รับไม่เกิน 200 KB ต่อ request
+  maxBytes: "200000"     # ชุดที่ใหญ่กว่านี้ไม่ส่ง (error C360:DATACLOUD_CHUNK_TOO_LARGE)
+  maxRetries: "3"        # retry เมื่อ 429/5xx/timeout
+  retryMillis: "2000"
+rejects:
+  dir: "${user.home}/c360-poc/rejects"   # ไฟล์ rejects-yyyyMMdd.jsonl

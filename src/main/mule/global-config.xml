@@ -2,6 +2,7 @@
 <mule xmlns="http://www.mulesoft.org/schema/mule/core"
       xmlns:db="http://www.mulesoft.org/schema/mule/db"
       xmlns:os="http://www.mulesoft.org/schema/mule/os"
+      xmlns:file="http://www.mulesoft.org/schema/mule/file"
       xmlns:secure-properties="http://www.mulesoft.org/schema/mule/secure-properties"
       xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
       xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
@@ -9,6 +10,7 @@
         http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
         http://www.mulesoft.org/schema/mule/db http://www.mulesoft.org/schema/mule/db/current/mule-db.xsd
         http://www.mulesoft.org/schema/mule/os http://www.mulesoft.org/schema/mule/os/current/mule-os.xsd
+        http://www.mulesoft.org/schema/mule/file http://www.mulesoft.org/schema/mule/file/current/mule-file.xsd
         http://www.mulesoft.org/schema/mule/secure-properties http://www.mulesoft.org/schema/mule/secure-properties/current/mule-secure-properties.xsd">
 
   <configuration-properties doc:name="Configuration properties" file="config-poc.yaml"/>
@@ -32,4 +34,7 @@
 
   <!-- watermark ต้องอยู่รอดเมื่อ restart -->
   <os:object-store name="watermarkStore" doc:name="Object store: watermark" persistent="true"/>
+
+  <!-- reject ของแต่ละรอบ: path เต็มคือ ${rejects.dir}/rejects-yyyyMMdd.jsonl (สร้างโฟลเดอร์ให้เองถ้ายังไม่มี) -->
+  <file:config name="Rejects_File" doc:name="File Config: rejects"/>
 </mule>

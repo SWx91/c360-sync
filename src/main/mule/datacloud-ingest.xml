@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+      xmlns:os="http://www.mulesoft.org/schema/mule/os"
+      xmlns:file="http://www.mulesoft.org/schema/mule/file"
+      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="
+        http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+        http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+        http://www.mulesoft.org/schema/mule/os http://www.mulesoft.org/schema/mule/os/current/mule-os.xsd
+        http://www.mulesoft.org/schema/mule/file http://www.mulesoft.org/schema/mule/file/current/mule-file.xsd">
+
+  <!--
+    ขั้น ④-⑤ ของ c360-sync-flow (แผน: docs/datacloud-ingest-plan.md)
+    input : payload = ผลของ canonical.dwl, vars.newSapWatermark, vars.newOracleWatermark
+    output: payload เดิม (canonical), vars.ingestResult = { sap: "OK" | "FAILED: ...", oracle: ... }
+
+    1. บันทึก reject เป็นไฟล์ JSONL ก่อนส่ง (watermark จะเลื่อนผ่าน record เหล่านี้ ถ้าบันทึกไม่ได้ทั้งรอบล้ม)
+    2. แต่ละแหล่งอยู่ใน try ของตัวเอง: ส่งครบทุกชุดแล้วจึงเก็บ watermark ของแหล่งนั้น
+       แหล่งที่ล้มไม่เลื่อน watermark รอบถัดไปส่งซ้ำ (upsert ด้วย primary key) และไม่ขวางอีกแหล่ง
+    ingest.mode: off = log อย่างเดียว, live = เรียก Data Cloud (dc-insert-with-retry ใน error-handling.xml)
+  -->
+  <sub-flow name="c360-publish" doc:name="c360-publish">
+    <!-- MUnit ตั้ง vars.ingestMode เองได้ ตอนรันจริงใช้ค่าจาก config -->
+    <set-variable variableName="ingestMode" value="#[vars.ingestMode default p('ingest.mode')]" doc:name="ingestMode"/>
+    <set-variable variableName="canonical" value="#[payload]" doc:name="canonical"/>
+
+    <flow-ref name="publish-rejects" doc:name="publish-rejects"/>
+
+    <try doc:name="SAP: customer_profile + sales_order">
+      <set-variable variableName="dcObject" value="customer_profile" doc:name="dcObject = customer_profile"/>
+      <set-payload value="#[vars.canonical.customers]" doc:name="customers"/>
+      <flow-ref name="dc-send-object" doc:name="dc-send-object"/>
+      <set-variable variableName="dcObject" value="sales_order" doc:name="dcObject = sales_order"/>
+      <set-payload value="#[vars.canonical.sales_orders]" doc:name="sales_orders"/>
+      <flow-ref name="dc-send-object" doc:name="dc-send-object"/>
+      <os:store key="sap_watermark" objectStore="watermarkStore" doc:name="Set sap_watermark">
+        <os:value><![CDATA[#[vars.newSapWatermark]]]></os:value>
+      </os:store>
+      <set-variable variableName="sapResult" value="OK" doc:name="sapResult = OK"/>
+      <error-handler>
+        <on-error-continue doc:name="SAP ล้ม: ไม่เลื่อน sap_watermark">
+          <set-variable variableName="sapResult" value="#['FAILED: ' ++ vars.dcObject ++ ' ' ++ error.errorType.namespace ++ ':' ++ error.errorType.identifier ++ ' ' ++ (error.description default '')]" doc:name="sapResult = FAILED"/>
+          <logger level="ERROR" doc:name="Log SAP failed"
+                  message="#['[' ++ correlationId ++ '] SAP not sent, sap_watermark kept: ' ++ vars.sapResult]"/>
+        </on-error-continue>
+      </error-handler>
+    </try>
+
+    <try doc:name="Oracle: loyalty_member">
+      <set-variable variableName="dcObject" value="loyalty_member" doc:name="dcObject = loyalty_member"/>
+      <set-payload value="#[vars.canonical.loyalty_members]" doc:name="loyalty_members"/>
+      <flow-ref name="dc-send-object" doc:name="dc-send-object"/>
+      <os:store key="oracle_watermark" objectStore="watermarkStore" doc:name="Set oracle_watermark">
+        <os:value><![CDATA[#[vars.newOracleWatermark]]]></os:value>
+      </os:store>
+      <set-variable variableName="oracleResult" value="OK" doc:name="oracleResult = OK"/>
+      <error-handler>
+        <on-error-continue doc:name="Oracle ล้ม: ไม่เลื่อน oracle_watermark">
+          <set-variable variableName="oracleResult" value="#['FAILED: ' ++ vars.dcObject ++ ' ' ++ error.errorType.namespace ++ ':' ++ error.errorType.identifier ++ ' ' ++ (error.description default '')]" doc:name="oracleResult = FAILED"/>
+          <logger level="ERROR" doc:name="Log Oracle failed"
+                  message="#['[' ++ correlationId ++ '] Oracle not sent, oracle_watermark kept: ' ++ vars.oracleResult]"/>
+        </on-error-continue>
+      </error-handler>
+    </try>
+
+    <set-variable variableName="ingestResult" value="#[output application/java --- { sap: vars.sapResult, oracle: vars.oracleResult }]" doc:name="ingestResult"/>
+    <set-payload value="#[vars.canonical]" doc:name="payload = canonical"/>
+  </sub-flow>
+
+  <!-- reject ต่อท้ายไฟล์ rejects-yyyyMMdd.jsonl (วันที่ตามเวลาไทย) ใน ${rejects.dir} หนึ่งบรรทัดต่อ record -->
+  <sub-flow name="publish-rejects" doc:name="publish-rejects">
+    <choice doc:name="มี reject?">
+      <when expression="#[!isEmpty(vars.canonical.rejects)]">
+        <set-variable variableName="rejectsFile" doc:name="rejectsFile"
+                      value="#[p('rejects.dir') ++ '/rejects-' ++ ((now() >> 'Asia/Bangkok') as String {format: 'yyyyMMdd'}) ++ '.jsonl']"/>
+        <ee:transform doc:name="rejects -> JSONL">
+          <ee:message><ee:set-payload><![CDATA[%dw 2.0
+output text/plain
+var at = (now() >> "UTC") as String {format: "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'"}
+---
+(vars.canonical.rejects map ((r) -> write({
+  run_id: correlationId,
+  object: r.object,
+  id: r.id,
+  reason: r.reason,
+  rejected_at: at
+}, "application/json", {indent: false})) joinBy "\n") ++ "\n"]]></ee:set-payload></ee:message>
+        </ee:transform>
+        <file:write config-ref="Rejects_File" path="#[vars.rejectsFile]" mode="APPEND" createParentDirectories="true" doc:name="Append rejects"/>
+        <logger level="INFO" doc:name="Log rejects"
+                message="#['[' ++ correlationId ++ '] rejects=' ++ (sizeOf(vars.canonical.rejects) as String) ++ ' written to ' ++ vars.rejectsFile]"/>
+      </when>
+    </choice>
+  </sub-flow>
+
+  <!--
+    ส่ง array ของ record (payload) เข้า object vars.dcObject ทีละ ${ingest.chunkSize} record
+    body = { "data": [...] } JSON ไม่มี indent ถ้าชุดใดเกิน ${ingest.maxBytes} byte (streaming รับไม่เกิน 200 KB) error ไม่ส่ง
+    array ว่างไม่เรียก API
+  -->
+  <sub-flow name="dc-send-object" doc:name="dc-send-object">
+    <set-variable variableName="dcSent" value="#[0]" doc:name="dcSent = 0"/>
+    <set-variable variableName="dcChunks" value="#[0]" doc:name="dcChunks = 0"/>
+    <set-variable variableName="dcMaxBytes" value="#[0]" doc:name="dcMaxBytes = 0"/>
+    <foreach batchSize="${ingest.chunkSize}" doc:name="ทีละชุด">
+      <ee:transform doc:name="{ data: [...] }">
+        <ee:message><ee:set-payload><![CDATA[%dw 2.0
+output application/json indent=false
+---
+{ data: payload }]]></ee:set-payload></ee:message>
+        <ee:variables>
+          <ee:set-variable variableName="dcRecords"><![CDATA[%dw 2.0
+output application/java
+---
+sizeOf(payload)]]></ee:set-variable>
+          <ee:set-variable variableName="dcBytes"><![CDATA[%dw 2.0
+output application/java
+---
+sizeOf(write({ data: payload }, "application/json", {indent: false}) as Binary {encoding: "UTF-8"})]]></ee:set-variable>
+        </ee:variables>
+      </ee:transform>
+      <set-variable variableName="dcChunks" value="#[vars.dcChunks + 1]" doc:name="dcChunks + 1"/>
+      <set-variable variableName="dcMaxBytes" value="#[max([vars.dcMaxBytes, vars.dcBytes])]" doc:name="dcMaxBytes"/>
+      <choice doc:name="ขนาดเกิน?">
+        <when expression="#[vars.dcBytes &gt; (p('ingest.maxBytes') as Number)]">
+          <raise-error type="C360:DATACLOUD_CHUNK_TOO_LARGE" doc:name="Chunk too large"
+                       description="#['chunk ' ++ (vars.dcChunks as String) ++ ' of ' ++ vars.dcObject ++ ' is ' ++ (vars.dcBytes as String) ++ ' bytes, limit ' ++ p('ingest.maxBytes') ++ ': ลด ingest.chunkSize']"/>
+        </when>
+      </choice>
+      <choice doc:name="ingest.mode">
+        <when expression="#[vars.ingestMode == 'live']">
+          <flow-ref name="dc-insert-with-retry" doc:name="dc-insert-with-retry"/>
+        </when>
+        <otherwise>
+          <logger level="INFO" doc:name="Dry run"
+                  message="#['[' ++ correlationId ++ '] dry-run ' ++ vars.dcObject ++ ' chunk=' ++ (vars.dcChunks as String) ++ ' records=' ++ (vars.dcRecords as String) ++ ' bytes=' ++ (vars.dcBytes as String)]"/>
+        </otherwise>
+      </choice>
+      <set-variable variableName="dcSent" value="#[vars.dcSent + vars.dcRecords]" doc:name="dcSent + records"/>
+    </foreach>
+    <logger level="INFO" doc:name="Log object sent"
+            message="#['[' ++ correlationId ++ '] ' ++ vars.ingestMode ++ ' ' ++ vars.dcObject ++ ' sent=' ++ (vars.dcSent as String) ++ ' chunks=' ++ (vars.dcChunks as String) ++ ' max_bytes=' ++ (vars.dcMaxBytes as String)]"/>
+  </sub-flow>
+</mule>

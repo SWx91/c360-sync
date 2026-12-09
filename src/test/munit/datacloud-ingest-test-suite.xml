@@ -1,0 +1,346 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:munit="http://www.mulesoft.org/schema/mule/munit"
+      xmlns:munit-tools="http://www.mulesoft.org/schema/mule/munit-tools"
+      xmlns:os="http://www.mulesoft.org/schema/mule/os"
+      xmlns:file="http://www.mulesoft.org/schema/mule/file"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="
+        http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+        http://www.mulesoft.org/schema/mule/munit http://www.mulesoft.org/schema/mule/munit/current/mule-munit.xsd
+        http://www.mulesoft.org/schema/mule/munit-tools http://www.mulesoft.org/schema/mule/munit-tools/current/mule-munit-tools.xsd
+        http://www.mulesoft.org/schema/mule/os http://www.mulesoft.org/schema/mule/os/current/mule-os.xsd
+        http://www.mulesoft.org/schema/mule/file http://www.mulesoft.org/schema/mule/file/current/mule-file.xsd">
+
+  <!--
+    c360-publish (datacloud-ingest.xml) กับ Data Cloud แบบ mock ไม่ต้องมี oracle-sim หรือ Data Cloud จริง
+    จุดที่ mock: raise-error doc:id="dc-insert-objects" (error-handling.xml) -> flow mock-dc
+    mock-dc บันทึกทุกครั้งที่ถูกเรียก { object, records } ใน testCalls แล้วทำตาม vars.mockPlan
+    error ที่ออกจาก then-call flow กลายเป็น MULE:UNKNOWN เสมอ (MUnit 3.7) จึงใช้ได้เฉพาะกรณีล้มแบบไม่ retry
+    กรณีที่ต้องการ error type จริง (retry 429, ไม่ retry 400) ใช้ then-return error แทน
+    ชุดข้อมูลหลัก: customer 1, sales_order 650 (chunkSize 300 -> 300/300/50), loyalty_member 1, reject 1
+    pom.xml ตั้ง rejects.dir = target/test-rejects และ ingest.retryMillis = 100
+  -->
+  <munit:config name="datacloud-ingest-test-suite.xml"/>
+
+  <os:object-store name="testCalls" persistent="false"/>
+
+  <!--
+    vars.mockPlan:
+      ok              ตอบ { accepted: true } ทุกครั้ง
+      fail-so-2       sales_order ชุดที่ 2 ล้ม
+      fail-loyalty    loyalty_member ล้ม
+      fail-all        ทุกครั้งล้ม
+      not-accepted    ตอบ { accepted: false }
+  -->
+  <flow name="mock-dc">
+    <os:retrieve key="calls" objectStore="testCalls" target="calls">
+      <os:default-value><![CDATA[#[[]]]]></os:default-value>
+    </os:retrieve>
+    <set-variable variableName="thisCall" value="#[output application/java --- { object: vars.dcObject, records: sizeOf(payload.data) }]"/>
+    <os:store key="calls" objectStore="testCalls">
+      <os:value><![CDATA[#[vars.calls ++ [vars.thisCall]]]]></os:value>
+    </os:store>
+    <choice>
+      <when expression="#[vars.mockPlan == 'fail-so-2' and vars.dcObject == 'sales_order' and sizeOf(vars.calls filter ($.object == 'sales_order')) == 1]">
+        <raise-error type="TEST:BAD_REQUEST" description="400 bad sales_order chunk"/>
+      </when>
+      <when expression="#[vars.mockPlan == 'fail-loyalty' and vars.dcObject == 'loyalty_member']">
+        <raise-error type="TEST:BAD_REQUEST" description="400 unknown object"/>
+      </when>
+      <when expression="#[vars.mockPlan == 'fail-all']">
+        <raise-error type="TEST:BAD_REQUEST" description="400"/>
+      </when>
+      <!-- ไม่มี test ใช้ (error ผ่าน then-call กลายเป็น MULE:UNKNOWN) แต่ต้องมีเพื่อให้ then-return error typeId="TEST:TOO_MANY_REQUESTS" ใช้ได้
+           MUnit โหลดเฉพาะ component ที่ถูกอ้างถึง flow แยกที่ไม่มีใครเรียกจึงไม่ลงทะเบียน type -->
+      <when expression="#[vars.mockPlan == 'register-429']">
+        <raise-error type="TEST:TOO_MANY_REQUESTS" description="429"/>
+      </when>
+      <when expression="#[vars.mockPlan == 'not-accepted']">
+        <set-payload value="#[output application/json --- { accepted: false }]"/>
+      </when>
+      <otherwise>
+        <set-payload value="#[output application/json --- { accepted: true }]"/>
+      </otherwise>
+    </choice>
+  </flow>
+
+  <!-- เตรียม event: payload = canonical, watermark ใหม่ W-SAP / W-ORA, ล้าง watermark, testCalls และไฟล์ reject ของวันนี้ -->
+  <sub-flow name="dc-test-setup">
+    <os:clear objectStore="watermarkStore"/>
+    <os:clear objectStore="testCalls"/>
+    <set-variable variableName="newSapWatermark" value="W-SAP"/>
+    <set-variable variableName="newOracleWatermark" value="W-ORA"/>
+    <set-variable variableName="todayRejects" value="#[p('rejects.dir') ++ '/rejects-' ++ ((now() >> 'Asia/Bangkok') as String {format: 'yyyyMMdd'}) ++ '.jsonl']"/>
+    <try>
+      <file:delete config-ref="Rejects_File" path="#[vars.todayRejects]"/>
+      <error-handler><on-error-continue/></error-handler>
+    </try>
+    <set-payload value="#[output application/java --- {
+      customers: [ { customer_id: 'SAP-0000104523', email: 'somchai.j@example.com', last_modified: '2026-12-04T03:15:00.000Z' } ],
+      sales_orders: (1 to (vars.orderCount default 650)) map { order_id: $ as String, customer_id: 'SAP-0000104523', net_amount: 100 },
+      loyalty_members: [ { member_id: 'LOY-88017', email: 'somchai.j@example.com' } ],
+      rejects: [ { object: 'customer_profile', id: 'SAP-0000104300', reason: 'no valid email or phone' } ]
+    }]"/>
+  </sub-flow>
+
+  <!-- ผลหลังรัน: vars.wm = { sap, oracle } (none = ไม่ถูกเก็บ), vars.calls -->
+  <sub-flow name="dc-test-collect">
+    <os:retrieve key="sap_watermark" objectStore="watermarkStore" target="wmSap">
+      <os:default-value>none</os:default-value>
+    </os:retrieve>
+    <os:retrieve key="oracle_watermark" objectStore="watermarkStore" target="wmOracle">
+      <os:default-value>none</os:default-value>
+    </os:retrieve>
+    <set-variable variableName="wm" value="#[{ sap: vars.wmSap, oracle: vars.wmOracle }]"/>
+    <os:retrieve key="calls" objectStore="testCalls" target="calls">
+      <os:default-value><![CDATA[#[[]]]]></os:default-value>
+    </os:retrieve>
+  </sub-flow>
+
+  <munit:test name="ingest-chunks" description="แบ่งชุดตาม chunkSize, body เป็น { data: [...] }, สำเร็จแล้วเก็บ watermark ทั้งสองแหล่ง">
+    <munit:behavior>
+      <munit-tools:mock-when processor="raise-error">
+        <munit-tools:with-attributes>
+          <munit-tools:with-attribute attributeName="doc:id" whereValue="dc-insert-objects"/>
+        </munit-tools:with-attributes>
+        <munit-tools:then-call flow="mock-dc"/>
+      </munit-tools:mock-when>
+    </munit:behavior>
+    <munit:execution>
+      <flow-ref name="dc-test-setup"/>
+      <set-variable variableName="original" value="#[payload]"/>
+      <set-variable variableName="ingestMode" value="live"/>
+      <set-variable variableName="mockPlan" value="ok"/>
+      <flow-ref name="c360-publish"/>
+      <flow-ref name="dc-test-collect"/>
+    </munit:execution>
+    <munit:validation>
+      <munit-tools:assert-that expression="#[vars.calls map ($.object ++ ':' ++ ($.records as String))]"
+                               is="#[MunitTools::equalTo(['customer_profile:1', 'sales_order:300', 'sales_order:300', 'sales_order:50', 'loyalty_member:1'])]"/>
+      <munit-tools:assert-that expression="#[vars.wm]" is="#[MunitTools::equalTo({ sap: 'W-SAP', oracle: 'W-ORA' })]"/>
+      <munit-tools:assert-that expression="#[vars.ingestResult]" is="#[MunitTools::equalTo({ sap: 'OK', oracle: 'OK' })]"/>
+      <munit-tools:assert-that expression="#[payload == vars.original]" is="#[MunitTools::equalTo(true)]"/>
+    </munit:validation>
+  </munit:test>
+
+  <munit:test name="ingest-off-mode" description="ingest.mode = off: ไม่เรียก Data Cloud แต่ยังเก็บ watermark">
+    <munit:execution>
+      <flow-ref name="dc-test-setup"/>
+      <set-variable variableName="ingestMode" value="off"/>
+      <flow-ref name="c360-publish"/>
+      <flow-ref name="dc-test-collect"/>
+    </munit:execution>
+    <munit:validation>
+      <munit-tools:verify-call processor="raise-error" times="0">
+        <munit-tools:with-attributes>
+          <munit-tools:with-attribute attributeName="doc:id" whereValue="dc-insert-objects"/>
+        </munit-tools:with-attributes>
+      </munit-tools:verify-call>
+      <munit-tools:assert-that expression="#[vars.wm]" is="#[MunitTools::equalTo({ sap: 'W-SAP', oracle: 'W-ORA' })]"/>
+      <munit-tools:assert-that expression="#[vars.ingestResult]" is="#[MunitTools::equalTo({ sap: 'OK', oracle: 'OK' })]"/>
+    </munit:validation>
+  </munit:test>
+
+  <munit:test name="ingest-failure-keeps-watermark" description="sales_order ชุดที่ 2 ได้ 400: ไม่ retry, ไม่ส่งชุดที่ 3, sap_watermark ไม่เปลี่ยน, Oracle ยังสำเร็จ">
+    <munit:behavior>
+      <munit-tools:mock-when processor="raise-error">
+        <munit-tools:with-attributes>
+          <munit-tools:with-attribute attributeName="doc:id" whereValue="dc-insert-objects"/>
+        </munit-tools:with-attributes>
+        <munit-tools:then-call flow="mock-dc"/>
+      </munit-tools:mock-when>
+    </munit:behavior>
+    <munit:execution>
+      <flow-ref name="dc-test-setup"/>
+      <set-variable variableName="ingestMode" value="live"/>
+      <set-variable variableName="mockPlan" value="fail-so-2"/>
+      <flow-ref name="c360-publish"/>
+      <flow-ref name="dc-test-collect"/>
+    </munit:execution>
+    <munit:validation>
+      <munit-tools:assert-that expression="#[vars.calls map ($.object ++ ':' ++ ($.records as String))]"
+                               is="#[MunitTools::equalTo(['customer_profile:1', 'sales_order:300', 'sales_order:300', 'loyalty_member:1'])]"/>
+      <munit-tools:assert-that expression="#[vars.wm]" is="#[MunitTools::equalTo({ sap: 'none', oracle: 'W-ORA' })]"/>
+      <munit-tools:assert-that expression="#[vars.ingestResult.sap startsWith 'FAILED: sales_order C360:DATACLOUD_REJECTED']" is="#[MunitTools::equalTo(true)]"/>
+      <munit-tools:assert-that expression="#[vars.ingestResult.oracle]" is="#[MunitTools::equalTo('OK')]"/>
+    </munit:validation>
+  </munit:test>
+
+  <munit:test name="ingest-sources-independent" description="loyalty_member ล้ม: oracle_watermark ไม่เปลี่ยน, SAP ยังเก็บ watermark">
+    <munit:behavior>
+      <munit-tools:mock-when processor="raise-error">
+        <munit-tools:with-attributes>
+          <munit-tools:with-attribute attributeName="doc:id" whereValue="dc-insert-objects"/>
+        </munit-tools:with-attributes>
+        <munit-tools:then-call flow="mock-dc"/>
+      </munit-tools:mock-when>
+    </munit:behavior>
+    <munit:execution>
+      <flow-ref name="dc-test-setup"/>
+      <set-variable variableName="ingestMode" value="live"/>
+      <set-variable variableName="mockPlan" value="fail-loyalty"/>
+      <flow-ref name="c360-publish"/>
+      <flow-ref name="dc-test-collect"/>
+    </munit:execution>
+    <munit:validation>
+      <munit-tools:assert-that expression="#[vars.wm]" is="#[MunitTools::equalTo({ sap: 'W-SAP', oracle: 'none' })]"/>
+      <munit-tools:assert-that expression="#[vars.ingestResult.sap]" is="#[MunitTools::equalTo('OK')]"/>
+      <munit-tools:assert-that expression="#[vars.ingestResult.oracle startsWith 'FAILED: loyalty_member C360:DATACLOUD_REJECTED']" is="#[MunitTools::equalTo(true)]"/>
+    </munit:validation>
+  </munit:test>
+
+  <!-- identifier TOO_MANY_REQUESTS / BAD_REQUEST เหมือน error ของ SDC connector (การจัดประเภทไม่สนใจ namespace) -->
+
+  <munit:test name="ingest-retry-exhausted" description="429 ทุกครั้ง: ลอง 1 + maxRetries 3 = 4 ครั้งต่อแหล่ง แล้วไม่เลื่อน watermark">
+    <munit:behavior>
+      <munit-tools:mock-when processor="raise-error">
+        <munit-tools:with-attributes>
+          <munit-tools:with-attribute attributeName="doc:id" whereValue="dc-insert-objects"/>
+        </munit-tools:with-attributes>
+        <munit-tools:then-return>
+          <munit-tools:error typeId="TEST:TOO_MANY_REQUESTS"/>
+        </munit-tools:then-return>
+      </munit-tools:mock-when>
+    </munit:behavior>
+    <munit:execution>
+      <set-variable variableName="orderCount" value="#[1]"/>
+      <flow-ref name="dc-test-setup"/>
+      <set-variable variableName="ingestMode" value="live"/>
+      <flow-ref name="c360-publish"/>
+      <flow-ref name="dc-test-collect"/>
+    </munit:execution>
+    <munit:validation>
+      <munit-tools:verify-call processor="raise-error" times="8">
+        <munit-tools:with-attributes>
+          <munit-tools:with-attribute attributeName="doc:id" whereValue="dc-insert-objects"/>
+        </munit-tools:with-attributes>
+      </munit-tools:verify-call>
+      <munit-tools:assert-that expression="#[vars.wm]" is="#[MunitTools::equalTo({ sap: 'none', oracle: 'none' })]"/>
+      <munit-tools:assert-that expression="#[vars.ingestResult.sap startsWith 'FAILED: customer_profile MULE:RETRY_EXHAUSTED']" is="#[MunitTools::equalTo(true)]"/>
+    </munit:validation>
+  </munit:test>
+
+  <munit:test name="ingest-no-retry-on-400" description="400: ลองครั้งเดียวต่อแหล่ง แล้วล้มเป็น DATACLOUD_REJECTED">
+    <munit:behavior>
+      <munit-tools:mock-when processor="raise-error">
+        <munit-tools:with-attributes>
+          <munit-tools:with-attribute attributeName="doc:id" whereValue="dc-insert-objects"/>
+        </munit-tools:with-attributes>
+        <munit-tools:then-return>
+          <munit-tools:error typeId="TEST:BAD_REQUEST"/>
+        </munit-tools:then-return>
+      </munit-tools:mock-when>
+    </munit:behavior>
+    <munit:execution>
+      <set-variable variableName="orderCount" value="#[1]"/>
+      <flow-ref name="dc-test-setup"/>
+      <set-variable variableName="ingestMode" value="live"/>
+      <flow-ref name="c360-publish"/>
+      <flow-ref name="dc-test-collect"/>
+    </munit:execution>
+    <munit:validation>
+      <munit-tools:verify-call processor="raise-error" times="2">
+        <munit-tools:with-attributes>
+          <munit-tools:with-attribute attributeName="doc:id" whereValue="dc-insert-objects"/>
+        </munit-tools:with-attributes>
+      </munit-tools:verify-call>
+      <munit-tools:assert-that expression="#[vars.wm]" is="#[MunitTools::equalTo({ sap: 'none', oracle: 'none' })]"/>
+      <munit-tools:assert-that expression="#[vars.ingestResult.sap startsWith 'FAILED: customer_profile C360:DATACLOUD_REJECTED TEST:BAD_REQUEST']" is="#[MunitTools::equalTo(true)]"/>
+    </munit:validation>
+  </munit:test>
+
+  <munit:test name="ingest-not-accepted" description="Data Cloud ตอบ accepted: false = ล้มแบบไม่ retry">
+    <munit:behavior>
+      <munit-tools:mock-when processor="raise-error">
+        <munit-tools:with-attributes>
+          <munit-tools:with-attribute attributeName="doc:id" whereValue="dc-insert-objects"/>
+        </munit-tools:with-attributes>
+        <munit-tools:then-call flow="mock-dc"/>
+      </munit-tools:mock-when>
+    </munit:behavior>
+    <munit:execution>
+      <set-variable variableName="orderCount" value="#[1]"/>
+      <flow-ref name="dc-test-setup"/>
+      <set-variable variableName="ingestMode" value="live"/>
+      <set-variable variableName="mockPlan" value="not-accepted"/>
+      <flow-ref name="c360-publish"/>
+      <flow-ref name="dc-test-collect"/>
+    </munit:execution>
+    <munit:validation>
+      <munit-tools:assert-that expression="#[vars.calls map $.object]" is="#[MunitTools::equalTo(['customer_profile', 'loyalty_member'])]"/>
+      <munit-tools:assert-that expression="#[vars.wm]" is="#[MunitTools::equalTo({ sap: 'none', oracle: 'none' })]"/>
+      <munit-tools:assert-that expression="#[vars.ingestResult.sap startsWith 'FAILED: customer_profile C360:DATACLOUD_REJECTED']" is="#[MunitTools::equalTo(true)]"/>
+    </munit:validation>
+  </munit:test>
+
+  <munit:test name="ingest-live-not-configured" description="live แต่ยังไม่มี DataCloud_Config: error ชัดเจน ไม่ retry ไม่เลื่อน watermark">
+    <munit:execution>
+      <set-variable variableName="orderCount" value="#[1]"/>
+      <flow-ref name="dc-test-setup"/>
+      <set-variable variableName="ingestMode" value="live"/>
+      <flow-ref name="c360-publish"/>
+      <flow-ref name="dc-test-collect"/>
+    </munit:execution>
+    <munit:validation>
+      <munit-tools:verify-call processor="raise-error" times="2">
+        <munit-tools:with-attributes>
+          <munit-tools:with-attribute attributeName="doc:id" whereValue="dc-insert-objects"/>
+        </munit-tools:with-attributes>
+      </munit-tools:verify-call>
+      <munit-tools:assert-that expression="#[vars.wm]" is="#[MunitTools::equalTo({ sap: 'none', oracle: 'none' })]"/>
+      <munit-tools:assert-that expression="#[vars.ingestResult.sap startsWith 'FAILED: customer_profile C360:DATACLOUD_NOT_CONFIGURED']" is="#[MunitTools::equalTo(true)]"/>
+    </munit:validation>
+  </munit:test>
+
+  <munit:test name="ingest-chunk-too-large" description="ชุดเกิน ingest.maxBytes: ไม่ส่ง ไม่เลื่อน sap_watermark">
+    <munit:behavior>
+      <munit-tools:mock-when processor="raise-error">
+        <munit-tools:with-attributes>
+          <munit-tools:with-attribute attributeName="doc:id" whereValue="dc-insert-objects"/>
+        </munit-tools:with-attributes>
+        <munit-tools:then-call flow="mock-dc"/>
+      </munit-tools:mock-when>
+    </munit:behavior>
+    <munit:execution>
+      <flow-ref name="dc-test-setup"/>
+      <set-payload value="#[(payload - 'customers') ++ { customers: [ { customer_id: 'SAP-BIG', note: dw::core::Strings::repeat('x', 210000) } ] }]"/>
+      <set-variable variableName="ingestMode" value="live"/>
+      <set-variable variableName="mockPlan" value="ok"/>
+      <flow-ref name="c360-publish"/>
+      <flow-ref name="dc-test-collect"/>
+    </munit:execution>
+    <munit:validation>
+      <munit-tools:assert-that expression="#[vars.calls map $.object]" is="#[MunitTools::equalTo(['loyalty_member'])]"/>
+      <munit-tools:assert-that expression="#[vars.wm]" is="#[MunitTools::equalTo({ sap: 'none', oracle: 'W-ORA' })]"/>
+      <munit-tools:assert-that expression="#[vars.ingestResult.sap startsWith 'FAILED: customer_profile C360:DATACLOUD_CHUNK_TOO_LARGE']" is="#[MunitTools::equalTo(true)]"/>
+    </munit:validation>
+  </munit:test>
+
+  <munit:test name="rejects-persisted" description="reject ถูกเขียนเป็น JSONL ก่อนส่ง แม้ Data Cloud ล้มทั้งหมด">
+    <munit:behavior>
+      <munit-tools:mock-when processor="raise-error">
+        <munit-tools:with-attributes>
+          <munit-tools:with-attribute attributeName="doc:id" whereValue="dc-insert-objects"/>
+        </munit-tools:with-attributes>
+        <munit-tools:then-call flow="mock-dc"/>
+      </munit-tools:mock-when>
+    </munit:behavior>
+    <munit:execution>
+      <set-variable variableName="orderCount" value="#[1]"/>
+      <flow-ref name="dc-test-setup"/>
+      <set-variable variableName="ingestMode" value="live"/>
+      <set-variable variableName="mockPlan" value="fail-all"/>
+      <flow-ref name="c360-publish"/>
+      <flow-ref name="dc-test-collect"/>
+      <file:read config-ref="Rejects_File" path="#[vars.todayRejects]" outputMimeType="text/plain" target="rejectsText"/>
+    </munit:execution>
+    <munit:validation>
+      <munit-tools:assert-that expression="#[vars.wm]" is="#[MunitTools::equalTo({ sap: 'none', oracle: 'none' })]"/>
+      <munit-tools:assert-that expression="#[output application/java --- (vars.rejectsText as String) endsWith '\n']" is="#[MunitTools::equalTo(true)]"/>
+      <munit-tools:assert-that expression="#[output application/java --- sizeOf(((vars.rejectsText as String) splitBy '\n') filter !isEmpty($))]" is="#[MunitTools::equalTo(1)]"/>
+      <munit-tools:assert-that expression="#[output application/java --- do { var r = read(((vars.rejectsText as String) splitBy '\n')[0], 'application/json') --- [r.run_id == correlationId, r.object, r.id, r.reason, r.rejected_at matches /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/] }]"
+                               is="#[MunitTools::equalTo([true, 'customer_profile', 'SAP-0000104300', 'no valid email or phone', true])]"/>
+    </munit:validation>
+  </munit:test>
+</mule>
