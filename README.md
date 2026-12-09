@@ -19,6 +19,8 @@ Mule app ของ POC Customer 360: อ่าน SAP จำลอง (schema `S
 | `src/main/resources/config-poc.yaml` | DB, `sap.mode`, schedule, watermark, `orderStatus` (GBSTK → สถานะ ชั่วคราว) |
 | `src/main/resources/secure-poc.yaml` | รหัสผ่าน DB ที่เข้ารหัสแล้ว (AES/CBC) |
 | `.secure-key` | key สำหรับถอดรหัส (gitignored ห้าม commit ห้ามใส่ใน jar) |
+| `_muleExclude` | ไฟล์ที่ไม่ให้ใส่ใน jar (`*.launch`, `.secure-key`) |
+| `src/test/munit/canonical-test-suite.xml` | MUnit 3 test (ดูหัวข้อทดสอบ) |
 | `tools/encrypt-property.sh` | เข้ารหัสค่าใหม่สำหรับ `secure-poc.yaml` |
 
 ## เปิดใน Anypoint Studio
@@ -66,6 +68,23 @@ Mule app ของ POC Customer 360: อ่าน SAP จำลอง (schema `S
 - สัปดาห์ 1 เก็บ watermark หลังอ่านสำเร็จ สัปดาห์ 2 จะย้ายไปเก็บหลังส่งเข้า Data Cloud สำเร็จ
 - รีเซ็ต (initial load ใหม่): Run Configurations > `c360-sync-poc` > General > Clear Application Data = **Always** รันหนึ่งครั้ง แล้วตั้งกลับเป็น **Never**
 - ข้อจำกัดของ SAPSIM: `ADR6` ไม่มีคอลัมน์เวลา แก้อีเมลอย่างเดียวจะไม่ถูกอ่าน ต้องแตะ `KNA1.LAST_CHANGED` ด้วย
+
+## ทดสอบ (MUnit)
+
+`src/test/munit/canonical-test-suite.xml` มี 3 test
+
+| Test | ตรวจอะไร | ต้องใช้ DB |
+|---|---|---|
+| `normalize-functions` | อีเมล, เบอร์ E.164, `pad10`, วันที่ SAP | ไม่ |
+| `canonical-edge-cases` | กฎ reject, สถานะ `UNKNOWN`, ค่า default | ไม่ |
+| `canonical-full-load` | รัน `c360-sync-flow` จริง: 494/440/3000 reject 6, ค่าของสมชาย, รอบที่ 2 ได้ว่าง | ใช่ (oracle-sim ต้องรัน) |
+
+- Studio: คลิกขวาที่ suite > Run MUnit suite ครั้งแรกจะล้ม เพราะยังไม่มี key
+  ให้เปิด Run Configurations > MUnit > `canonical-test-suite` > Arguments > VM arguments ใส่ `-Dsecure.key=<ค่าใน .secure-key>` แล้วรันใหม่
+- Maven: `mvn test -Dsecure.key="$(cat .secure-key)"` ต้องได้ `Tests run: 3 - Failed: 0`
+
+ปิด surefire report ไว้ใน `pom.xml` เพราะ report บันทึก system property ซึ่งรวมถึง key
+และ `_muleExclude` กันไม่ให้ `*.launch` กับ `.secure-key` ถูกคัดลอกเข้า jar
 
 ## เข้ารหัสค่าใหม่
 

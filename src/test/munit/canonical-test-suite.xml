@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:munit="http://www.mulesoft.org/schema/mule/munit"
+      xmlns:munit-tools="http://www.mulesoft.org/schema/mule/munit-tools"
+      xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+      xmlns:os="http://www.mulesoft.org/schema/mule/os"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="
+        http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+        http://www.mulesoft.org/schema/mule/munit http://www.mulesoft.org/schema/mule/munit/current/mule-munit.xsd
+        http://www.mulesoft.org/schema/mule/munit-tools http://www.mulesoft.org/schema/mule/munit-tools/current/mule-munit-tools.xsd
+        http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+        http://www.mulesoft.org/schema/mule/os http://www.mulesoft.org/schema/mule/os/current/mule-os.xsd">
+  <munit:config name="canonical-test-suite.xml"/>
+
+  <munit:test name="normalize-functions">
+    <munit:execution>
+      <ee:transform>
+        <ee:message><ee:set-payload><![CDATA[%dw 2.0
+output application/java
+import * from dwl::Normalize
+---
+{
+  tc02: normEmail("Somchai.J@Example.com "),
+  badEmail: [normEmail("no-at-sign"), normEmail("a@b"), normEmail(null), normEmail("  ")],
+  tc03: ["081-234-5678", "66812345678", "(081) 234 5678", "+66 81 234 5678", "0812345678"] map normPhone($),
+  badPhone: [normPhone("12345"), normPhone(""), normPhone(null), normPhone("0"), normPhone("abc"), normPhone("1234567890")],
+  pad: [pad10("104523"), pad10(" 104523 "), pad10(""), pad10(null)],
+  dates: [sapDate("20210315"), sapDate("00000000"), sapDate("2021031"), sapDate(null), sapDateTime("20261128")]
+}]]></ee:set-payload></ee:message>
+      </ee:transform>
+    </munit:execution>
+    <munit:validation>
+      <munit-tools:assert-that expression="#[payload.tc02]" is="#[MunitTools::equalTo('somchai.j@example.com')]"/>
+      <munit-tools:assert-that expression="#[payload.badEmail]" is="#[MunitTools::equalTo([null, null, null, null])]"/>
+      <munit-tools:assert-that expression="#[payload.tc03 distinctBy $]" is="#[MunitTools::equalTo(['+66812345678'])]"/>
+      <munit-tools:assert-that expression="#[payload.badPhone]" is="#[MunitTools::equalTo([null, null, null, null, null, null])]"/>
+      <munit-tools:assert-that expression="#[payload.pad]" is="#[MunitTools::equalTo(['0000104523', '0000104523', null, null])]"/>
+      <munit-tools:assert-that expression="#[payload.dates]" is="#[MunitTools::equalTo(['2021-03-15', null, null, null, '2026-11-28T00:00:00+07:00'])]"/>
+    </munit:validation>
+  </munit:test>
+
+  <munit:test name="canonical-full-load" description="ต้องให้ container oracle-sim รันอยู่">
+    <munit:behavior>
+      <os:clear objectStore="watermarkStore"/>
+    </munit:behavior>
+    <munit:execution>
+      <flow-ref name="c360-sync-flow" target="full"/>
+      <flow-ref name="c360-sync-flow" target="empty"/>
+      <set-payload value="#[vars.full]"/>
+    </munit:execution>
+    <munit:validation>
+      <munit-tools:assert-that expression="#[vars.empty]" is="#[MunitTools::equalTo({customers: [], loyalty_members: [], sales_orders: [], rejects: []})]"/>
+      <munit-tools:assert-that expression="#[[sizeOf(payload.customers), sizeOf(payload.loyalty_members), sizeOf(payload.sales_orders), sizeOf(payload.rejects)]]" is="#[MunitTools::equalTo([494, 440, 3000, 6])]"/>
+      <munit-tools:assert-that expression="#[payload.rejects.id orderBy $]" is="#[MunitTools::equalTo(['SAP-0000104300','SAP-0000104372','SAP-0000104612','SAP-0000104696','SAP-0000104722','SAP-0000104769'])]"/>
+      <munit-tools:assert-that expression="#[(payload.customers ++ payload.loyalty_members) filter ($.phone != null and !($.phone matches /^\+66[0-9]{9}$/))]" is="#[MunitTools::equalTo([])]"/>
+      <munit-tools:assert-that expression="#[(payload.customers ++ payload.loyalty_members) filter ($.email != null and ($.email != lower(trim($.email))))]" is="#[MunitTools::equalTo([])]"/>
+      <munit-tools:assert-that expression="#[(payload.customers filter ($.sap_customer_no == '0000104523'))[0] - 'last_modified' - 'created_date']" is="#[MunitTools::equalTo({customer_id: 'SAP-0000104523', sap_customer_no: '0000104523', first_name: 'สมชาย', last_name: 'ใจดี', email: 'somchai.j@example.com', phone: '+66812345678', source_system: 'SAP'})]"/>
+      <munit-tools:assert-that expression="#[(payload.loyalty_members filter ($.member_id == 'LOY-88017'))[0].sap_customer_no]" is="#[MunitTools::equalTo('0000104523')]"/>
+      <munit-tools:assert-that expression="#[(payload.sales_orders filter ($.order_id == '0000041187'))[0] - 'last_modified']" is="#[MunitTools::equalTo({order_id: '0000041187', customer_id: 'SAP-0000104523', sap_customer_no: '0000104523', order_datetime: '2026-11-28T00:00:00+07:00', net_amount: 8990, currency: 'THB', status: 'DELIVERED', status_code: 'C', item_count: 1, source_system: 'SAP'})]"/>
+      <munit-tools:assert-that expression="#[payload.customers filter ($.last_modified == null)]" is="#[MunitTools::equalTo([])]"/>
+    </munit:validation>
+  </munit:test>
+
+  <munit:test name="canonical-edge-cases">
+    <munit:execution>
+      <set-payload value="#[output application/java --- {
+        sap: {
+          customers: [ { KUNNR: '0000000001', NAME1: '  ', NAME2: null, TELF1: '12345', ERDAT: '00000000', SMTP_ADDR: 'bad-email', LAST_CHANGED: '2026-12-01T00:00:00.000+07:00' } ],
+          orders: [
+            { VBELN: '0000000010', KUNNR: '0000000001', AUDAT: '20261201', NETWR: -5, WAERK: 'THB', GBSTK: 'X', LAST_CHANGED: 'x', ITEMS: [] },
+            { VBELN: '0000000011', KUNNR: '0000000001', AUDAT: 'bad', NETWR: null, WAERK: 'THB', GBSTK: 'A', LAST_CHANGED: 'x', ITEMS: null },
+            { VBELN: '0000000012', KUNNR: '0000000001', AUDAT: '20261201', NETWR: 10, WAERK: 'THB', GBSTK: 'X', LAST_CHANGED: 'x', ITEMS: [] }
+          ]
+        },
+        oracle: { members: [
+          { MEMBER_ID: 1, SAP_CUSTOMER_NO: null, FIRST_NAME: 'A', LAST_NAME: 'B', EMAIL: 'a@b.co', MOBILE: null, TIER: 'GOLD', POINTS_BALANCE: null, EXPIRING_POINTS: null, EXPIRY_DATE: null, LAST_UPDATED: 'x' },
+          { MEMBER_ID: 2, SAP_CUSTOMER_NO: '', FIRST_NAME: 'C', LAST_NAME: 'D', EMAIL: null, MOBILE: '0812345678', TIER: 'SILVER', POINTS_BALANCE: 5, EXPIRING_POINTS: null, EXPIRY_DATE: null, LAST_UPDATED: 'x' }
+        ] }
+      }]"/>
+      <ee:transform><ee:message><ee:set-payload resource="dwl/canonical.dwl"/></ee:message></ee:transform>
+    </munit:execution>
+    <munit:validation>
+      <munit-tools:assert-that expression="#[payload.customers]" is="#[MunitTools::equalTo([])]"/>
+      <munit-tools:assert-that expression="#[payload.rejects map ($.id ++ ': ' ++ $.reason)]" is="#[MunitTools::equalTo(['SAP-0000000001: no valid email or phone', 'LOY-1: no points record', '0000000010: negative amount', '0000000011: invalid order date; missing amount'])]"/>
+      <munit-tools:assert-that expression="#[payload.sales_orders[0].status]" is="#[MunitTools::equalTo('UNKNOWN')]"/>
+      <munit-tools:assert-that expression="#[payload.loyalty_members[0] - 'last_modified']" is="#[MunitTools::equalTo({member_id: 'LOY-2', sap_customer_no: null, first_name: 'C', last_name: 'D', email: null, phone: '+66812345678', tier: 'SILVER', points_balance: 5, expiring_points: 0, points_expiry_date: null, source_system: 'ORACLE'})]"/>
+    </munit:validation>
+  </munit:test>
+</mule>
