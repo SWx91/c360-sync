@@ -1,3 +1,5 @@
 # ค่าที่เข้ารหัสด้วย tools/encrypt-property.sh (AES/CBC) key อยู่ใน .secure-key ห้าม commit
 db:
   password: "![PenrK20aywHyLL7k7w7h0wdSqlC51aSSaqRBTOMZNIU=]"
+datacloud:
+  storePassword: "![0IeJMrf6IeY18ihxofFXv/g3MjMwhSvtb2rxX1MX14Y=]"   # รหัสของ c360-datacloud.jks

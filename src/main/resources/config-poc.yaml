@@ -28,5 +28,11 @@ ingest:
   maxBytes: "200000"     # ชุดที่ใหญ่กว่านี้ไม่ส่ง (error C360:DATACLOUD_CHUNK_TOO_LARGE)
   maxRetries: "3"        # retry เมื่อ 429/5xx/timeout
   retryMillis: "2000"
+# Connected App แบบ JWT (ยังไม่ได้ใช้ รอ Consumer Key และ username จาก Salesforce admin)
+datacloud:
+  keyStorePath: "${user.home}/c360-poc/keys/c360-datacloud.jks"   # อยู่นอก repo ห้าม commit
+  keyAlias: "c360-datacloud"
+  audienceUrl: "https://login.salesforce.com"   # sandbox ใช้ https://test.salesforce.com
+  dataSpace: "default"
 rejects:
   dir: "${user.home}/c360-poc/rejects"   # ไฟล์ rejects-yyyyMMdd.jsonl

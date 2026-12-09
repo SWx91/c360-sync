@@ -2,3 +2,4 @@ target/
 .secure-key
 .mule/
 *.launch
+*.jks

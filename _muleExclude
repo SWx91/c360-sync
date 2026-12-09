@@ -1,2 +1,3 @@
 *.launch
 .secure-key
+*.jks
