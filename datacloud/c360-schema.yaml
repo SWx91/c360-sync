@@ -1,0 +1,105 @@
+openapi: 3.0.3
+# Ingestion API schema สำหรับ connector SAP_Oracle_C360 (POC Customer 360)
+# field ตรงกับผลลัพธ์ของ c360-sync/src/main/resources/dwl/canonical.dwl
+# ไฟล์นี้อัปโหลดใน Data Cloud Setup > Ingestion API > SAP_Oracle_C360 > Upload Files ไม่ใช่สำหรับ Design Center
+components:
+  schemas:
+    customer_profile:
+      type: object
+      properties:
+        customer_id:
+          type: string
+          description: SAP- ตามด้วย KUNNR (primary key)
+        sap_customer_no:
+          type: string
+          description: KUNNR 10 หลักมี 0 นำหน้า
+        first_name:
+          type: string
+        last_name:
+          type: string
+        email:
+          type: string
+          description: ตัวเล็กและ trim แล้ว ว่างถ้ารูปแบบไม่ถูก
+        phone:
+          type: string
+          description: E.164 เช่น +66812345678 ว่างถ้าแปลงไม่ได้
+        created_date:
+          type: string
+          format: date
+          description: KNA1-ERDAT
+        source_system:
+          type: string
+          description: SAP
+        last_modified:
+          type: string
+          format: date-time
+          description: KNA1.LAST_CHANGED (record modified field)
+    loyalty_member:
+      type: object
+      properties:
+        member_id:
+          type: string
+          description: LOY- ตามด้วย MEMBER_ID (primary key)
+        sap_customer_no:
+          type: string
+          description: เลข SAP 10 หลักมี 0 นำหน้า ว่างถ้าไม่มี
+        first_name:
+          type: string
+        last_name:
+          type: string
+        email:
+          type: string
+        phone:
+          type: string
+          description: E.164
+        tier:
+          type: string
+          description: SILVER, GOLD, PLATINUM
+        points_balance:
+          type: number
+        expiring_points:
+          type: number
+        points_expiry_date:
+          type: string
+          format: date
+        source_system:
+          type: string
+          description: ORACLE
+        last_modified:
+          type: string
+          format: date-time
+          description: ค่าที่ใหม่กว่าระหว่าง LOYALTY_MEMBERS.LAST_UPDATED กับ MEMBER_POINTS.LAST_UPDATED
+    sales_order:
+      type: object
+      properties:
+        order_id:
+          type: string
+          description: VBAK-VBELN (primary key)
+        customer_id:
+          type: string
+          description: SAP- ตามด้วย KUNNR ใช้เชื่อมกับ customer_profile
+        sap_customer_no:
+          type: string
+        order_datetime:
+          type: string
+          format: date-time
+          description: VBAK-AUDAT เวลา 00:00 +07:00 (event time)
+        net_amount:
+          type: number
+        currency:
+          type: string
+        status:
+          type: string
+          description: OPEN, IN_PROCESS, DELIVERED, CANCELLED, UNKNOWN (แปลงจาก GBSTK ชั่วคราว)
+        status_code:
+          type: string
+          description: VBAK-GBSTK ค่าดิบ
+        item_count:
+          type: number
+        source_system:
+          type: string
+          description: SAP
+        last_modified:
+          type: string
+          format: date-time
+          description: VBAK.LAST_CHANGED (record modified field)

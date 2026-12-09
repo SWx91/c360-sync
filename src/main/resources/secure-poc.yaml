@@ -1,0 +1,3 @@
+# ค่าที่เข้ารหัสด้วย tools/encrypt-property.sh (AES/CBC) key อยู่ใน .secure-key ห้าม commit
+db:
+  password: "![PenrK20aywHyLL7k7w7h0wdSqlC51aSSaqRBTOMZNIU=]"

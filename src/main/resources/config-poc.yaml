@@ -1,0 +1,21 @@
+# ค่าของ environment POC (รันบนเครื่อง local)
+sap:
+  mode: "sim"            # sim = อ่าน SAPSIM ผ่าน Database Connector, rfc = SAP Connector (ภายหลัง)
+db:
+  host: "localhost"
+  port: "1521"
+  service: "FREEPDB1"
+  user: "C360_READER"    # read-only user ใน oracle-sim
+  fetchSize: "500"
+schedule:
+  frequency: "15"        # นาที
+watermark:
+  # ค่าเริ่มต้นเมื่อยังไม่มี watermark ใน Object Store = initial load ทั้งหมด
+  default: "1900-01-01T00:00:00.000+07:00"
+  # รูปแบบที่ใช้ทั้งใน Oracle (TO_CHAR / TO_TIMESTAMP_TZ) และค่าที่เก็บใน Object Store
+  oracleFormat: 'YYYY-MM-DD"T"HH24:MI:SS.FF3TZH:TZM'
+# VBAK-GBSTK -> สถานะคำสั่งซื้อ (ชั่วคราว รอยืนยันกับคนที่รู้ SAP: C = เสร็จสมบูรณ์ รวมถึง order ที่ถูก reject ด้วย)
+orderStatus:
+  A: "OPEN"
+  B: "IN_PROCESS"
+  C: "DELIVERED"

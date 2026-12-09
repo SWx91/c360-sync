@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:db="http://www.mulesoft.org/schema/mule/db"
+      xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+      xmlns:os="http://www.mulesoft.org/schema/mule/os"
+      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="
+        http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+        http://www.mulesoft.org/schema/mule/db http://www.mulesoft.org/schema/mule/db/current/mule-db.xsd
+        http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+        http://www.mulesoft.org/schema/mule/os http://www.mulesoft.org/schema/mule/os/current/mule-os.xsd">
+
+  <!--
+    หนึ่งรอบ: อ่าน watermark แยกต่อแหล่ง -> อ่าน SAP และ Oracle พร้อมกัน -> log จำนวน -> เก็บ watermark ใหม่
+    สัปดาห์ 2 จะเพิ่ม canonical.dwl และการส่งเข้า Data Cloud ตรงจุดที่ทำเครื่องหมายไว้
+    และย้ายการเก็บ watermark ของแต่ละแหล่งไปไว้หลังส่ง object ของแหล่งนั้นสำเร็จ
+  -->
+  <flow name="c360-sync-flow" maxConcurrency="1" doc:name="c360-sync-flow">
+    <scheduler doc:name="Every ${schedule.frequency} minutes">
+      <scheduling-strategy>
+        <fixed-frequency frequency="${schedule.frequency}" timeUnit="MINUTES"/>
+      </scheduling-strategy>
+    </scheduler>
+    <set-variable variableName="runStartedAt" value="#[now()]" doc:name="runStartedAt"/>
+
+    <os:retrieve key="sap_watermark" objectStore="watermarkStore" target="sapWatermark" doc:name="Get sap_watermark">
+      <os:default-value><![CDATA[#[p('watermark.default')]]]></os:default-value>
+    </os:retrieve>
+    <os:retrieve key="oracle_watermark" objectStore="watermarkStore" target="oracleWatermark" doc:name="Get oracle_watermark">
+      <os:default-value><![CDATA[#[p('watermark.default')]]]></os:default-value>
+    </os:retrieve>
+    <logger level="INFO" doc:name="Log start"
+            message="#['[' ++ correlationId ++ '] start sap_watermark=' ++ vars.sapWatermark ++ ' oracle_watermark=' ++ vars.oracleWatermark]"/>
+
+    <scatter-gather doc:name="Extract SAP + Oracle">
+      <route>
+        <flow-ref name="sap-extract" doc:name="sap-extract"/>
+      </route>
+      <route>
+        <flow-ref name="oracle-extract" doc:name="oracle-extract"/>
+      </route>
+    </scatter-gather>
+    <ee:transform doc:name="Split results">
+      <ee:message>
+        <ee:set-payload><![CDATA[%dw 2.0
+output application/java
+---
+{ sap: payload."0".payload, oracle: payload."1".payload }]]></ee:set-payload>
+      </ee:message>
+    </ee:transform>
+    <logger level="INFO" doc:name="Log counts"
+            message="#['[' ++ correlationId ++ '] read customers=' ++ (sizeOf(payload.sap.customers) as String) ++ ' orders=' ++ (sizeOf(payload.sap.orders) as String) ++ ' order_items=' ++ (sizeOf(flatten(payload.sap.orders.ITEMS default [])) as String) ++ ' members=' ++ (sizeOf(payload.oracle.members) as String)]"/>
+
+    <set-variable variableName="newSapWatermark" value="#[payload.sap.watermark]" doc:name="newSapWatermark"/>
+    <set-variable variableName="newOracleWatermark" value="#[payload.oracle.watermark]" doc:name="newOracleWatermark"/>
+
+    <ee:transform doc:name="canonical.dwl">
+      <ee:message>
+        <ee:set-payload resource="dwl/canonical.dwl"/>
+      </ee:message>
+    </ee:transform>
+    <logger level="INFO" doc:name="Log canonical"
+            message="#['[' ++ correlationId ++ '] canonical customer_profile=' ++ (sizeOf(payload.customers) as String) ++ ' loyalty_member=' ++ (sizeOf(payload.loyalty_members) as String) ++ ' sales_order=' ++ (sizeOf(payload.sales_orders) as String) ++ ' rejects=' ++ (sizeOf(payload.rejects) as String) ++ (if (isEmpty(payload.rejects)) '' else ' ' ++ write((payload.rejects groupBy $.object) mapObject ((v, k) -> { (k): sizeOf(v) }), 'application/json', {indent: false}))]"/>
+
+    <!-- สัปดาห์ 2: publish-rejects -> ส่ง customer_profile, loyalty_member, sales_order เข้า Data Cloud
+         แล้วเก็บ watermark ของแต่ละแหล่งหลังส่ง object ของแหล่งนั้นสำเร็จ -->
+
+    <os:store key="sap_watermark" objectStore="watermarkStore" doc:name="Set sap_watermark">
+      <os:value><![CDATA[#[vars.newSapWatermark]]]></os:value>
+    </os:store>
+    <os:store key="oracle_watermark" objectStore="watermarkStore" doc:name="Set oracle_watermark">
+      <os:value><![CDATA[#[vars.newOracleWatermark]]]></os:value>
+    </os:store>
+    <logger level="INFO" doc:name="Log end"
+            message="#['[' ++ correlationId ++ '] done in ' ++ ((now() - vars.runStartedAt) as Number {unit: 'milliseconds'} as String) ++ ' ms, new sap_watermark=' ++ vars.newSapWatermark ++ ' oracle_watermark=' ++ vars.newOracleWatermark]"/>
+  </flow>
+</mule>

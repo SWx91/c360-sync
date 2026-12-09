@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:db="http://www.mulesoft.org/schema/mule/db"
+      xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+      xmlns:os="http://www.mulesoft.org/schema/mule/os"
+      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="
+        http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+        http://www.mulesoft.org/schema/mule/db http://www.mulesoft.org/schema/mule/db/current/mule-db.xsd
+        http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+        http://www.mulesoft.org/schema/mule/os http://www.mulesoft.org/schema/mule/os/current/mule-os.xsd">
+
+  <!--
+    อ่านสมาชิกและคะแนนที่เปลี่ยนตั้งแต่ vars.oracleWatermark
+    record เปลี่ยนเมื่อ LOYALTY_MEMBERS หรือ MEMBER_POINTS เปลี่ยนอย่างใดอย่างหนึ่ง
+    ใช้ LEFT JOIN เพื่อไม่ให้สมาชิกที่ไม่มีแถวคะแนนหายไปเงียบๆ (canonical.dwl จะส่งไป reject)
+    output: { members: [...], watermark: "<เวลาของ Oracle ตอนเริ่มอ่าน>" }
+  -->
+  <sub-flow name="oracle-extract" doc:name="oracle-extract">
+    <db:select config-ref="Oracle_Config" target="oracleNow" targetValue="#[payload[0].NOW]" doc:name="Oracle SYSTIMESTAMP">
+      <db:sql><![CDATA[SELECT TO_CHAR(SYSTIMESTAMP, :fmt) AS NOW FROM DUAL]]></db:sql>
+      <db:input-parameters><![CDATA[#[{ fmt: p('watermark.oracleFormat') }]]]></db:input-parameters>
+    </db:select>
+    <db:select config-ref="Oracle_Config" fetchSize="${db.fetchSize}" doc:name="V_C360_MEMBERS + MEMBER_POINTS">
+      <db:sql><![CDATA[SELECT m.MEMBER_ID, m.SAP_CUSTOMER_NO, m.FIRST_NAME, m.LAST_NAME,
+       m.EMAIL, m.MOBILE, m.TIER,
+       p.POINTS_BALANCE, p.EXPIRING_POINTS,
+       TO_CHAR(p.EXPIRY_DATE, 'YYYY-MM-DD') AS EXPIRY_DATE,
+       TO_CHAR(GREATEST(m.LAST_UPDATED, NVL(p.LAST_UPDATED, m.LAST_UPDATED)), :fmt) AS LAST_UPDATED
+  FROM V_C360_MEMBERS m
+  LEFT JOIN MEMBER_POINTS p ON p.MEMBER_ID = m.MEMBER_ID
+ WHERE m.LAST_UPDATED >= TO_TIMESTAMP_TZ(:wm1, :fmt)
+    OR p.LAST_UPDATED >= TO_TIMESTAMP_TZ(:wm2, :fmt)
+ ORDER BY m.MEMBER_ID]]></db:sql>
+      <db:input-parameters><![CDATA[#[{ wm1: vars.oracleWatermark, wm2: vars.oracleWatermark, fmt: p('watermark.oracleFormat') }]]]></db:input-parameters>
+    </db:select>
+    <ee:transform doc:name="Oracle result">
+      <ee:message>
+        <ee:set-payload><![CDATA[%dw 2.0
+output application/java
+---
+{
+  members: payload,
+  watermark: vars.oracleNow
+}]]></ee:set-payload>
+      </ee:message>
+    </ee:transform>
+  </sub-flow>
+</mule>

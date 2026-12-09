@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:db="http://www.mulesoft.org/schema/mule/db"
+      xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+      xmlns:os="http://www.mulesoft.org/schema/mule/os"
+      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="
+        http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+        http://www.mulesoft.org/schema/mule/db http://www.mulesoft.org/schema/mule/db/current/mule-db.xsd
+        http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+        http://www.mulesoft.org/schema/mule/os http://www.mulesoft.org/schema/mule/os/current/mule-os.xsd">
+
+  <!--
+    SAP adapter: sub-flow กลางที่คืนข้อมูลโครงเดียวกันไม่ว่าอ่านจากที่ใด
+      sim = Database Connector อ่าน schema SAPSIM (POC)
+      rfc = SAP Connector เรียก BAPI (ยังไม่ทำใน POC: ต้องมี sapjco3 และสิทธิ์ SAP)
+    input : vars.sapWatermark (string ตาม watermark.oracleFormat)
+    output: sap-get-customers -> { customers: [ { KUNNR, NAME1, NAME2, TELF1, ERDAT, SMTP_ADDR, LAST_CHANGED } ] }
+            sap-get-orders    -> { orders: [ { VBELN, KUNNR, AUDAT, NETWR, WAERK, GBSTK, LAST_CHANGED, ITEMS: [ { POSNR, MATNR, ARKTX, KWMENG, VRKME, NETWR } ] } ] }
+            sap-get-server-time -> string เวลาปัจจุบันของระบบต้นทาง ใช้เป็น watermark รอบถัดไป
+  -->
+
+  <sub-flow name="sap-get-server-time" doc:name="sap-get-server-time">
+    <choice doc:name="sap.mode">
+      <when expression="#[p('sap.mode') == 'rfc']">
+        <raise-error type="C360:SAP_RFC_NOT_CONFIGURED" description="sap.mode = rfc ยังไม่ได้ตั้งค่า SAP Connector"/>
+      </when>
+      <otherwise>
+        <db:select config-ref="SapSim_Config" doc:name="SAPSIM SYSTIMESTAMP">
+          <db:sql><![CDATA[SELECT TO_CHAR(SYSTIMESTAMP, :fmt) AS NOW FROM DUAL]]></db:sql>
+          <db:input-parameters><![CDATA[#[{ fmt: p('watermark.oracleFormat') }]]]></db:input-parameters>
+        </db:select>
+        <set-payload value="#[payload[0].NOW]" doc:name="Server time"/>
+      </otherwise>
+    </choice>
+  </sub-flow>
+
+  <sub-flow name="sap-get-customers" doc:name="sap-get-customers">
+    <choice doc:name="sap.mode">
+      <when expression="#[p('sap.mode') == 'rfc']">
+        <!-- ภายหลัง: BAPI_CUSTOMER_GETLIST แล้ววน BAPI_CUSTOMER_GETDETAIL2 ต่อ KUNNR และแปลงผลเป็นโครงเดียวกับข้างล่าง -->
+        <raise-error type="C360:SAP_RFC_NOT_CONFIGURED" description="sap.mode = rfc ยังไม่ได้ตั้งค่า SAP Connector"/>
+      </when>
+      <otherwise>
+        <set-variable variableName="sapEntity" value="customers" doc:name="sapEntity = customers"/>
+        <db:select config-ref="SapSim_Config" fetchSize="${db.fetchSize}" doc:name="KNA1 + ADR6">
+          <db:sql><![CDATA[SELECT k.KUNNR, k.NAME1, k.NAME2, k.TELF1, k.ERDAT, a.SMTP_ADDR,
+       TO_CHAR(k.LAST_CHANGED, :fmt) AS LAST_CHANGED
+  FROM KNA1 k
+  LEFT JOIN ADR6 a ON a.ADDRNUMBER = k.ADRNR
+ WHERE k.LAST_CHANGED >= TO_TIMESTAMP_TZ(:wm, :fmt)
+ ORDER BY k.KUNNR]]></db:sql>
+          <db:input-parameters><![CDATA[#[{ wm: vars.sapWatermark, fmt: p('watermark.oracleFormat') }]]]></db:input-parameters>
+        </db:select>
+        <ee:transform doc:name="sapsim-to-bapi (customers)">
+          <ee:message>
+            <ee:set-payload resource="dwl/sapsim-to-bapi.dwl"/>
+          </ee:message>
+        </ee:transform>
+      </otherwise>
+    </choice>
+  </sub-flow>
+
+  <sub-flow name="sap-get-orders" doc:name="sap-get-orders">
+    <choice doc:name="sap.mode">
+      <when expression="#[p('sap.mode') == 'rfc']">
+        <!-- ภายหลัง: BAPI_SALESORDER_GETLIST ต่อลูกค้า หรือรับ IDoc ORDERS05 และแปลงผลเป็นโครงเดียวกับข้างล่าง -->
+        <raise-error type="C360:SAP_RFC_NOT_CONFIGURED" description="sap.mode = rfc ยังไม่ได้ตั้งค่า SAP Connector"/>
+      </when>
+      <otherwise>
+        <set-variable variableName="sapEntity" value="orders" doc:name="sapEntity = orders"/>
+        <db:select config-ref="SapSim_Config" fetchSize="${db.fetchSize}" doc:name="VBAK + VBAP">
+          <db:sql><![CDATA[SELECT h.VBELN, h.KUNNR, h.AUDAT, h.NETWR, h.WAERK, h.GBSTK,
+       TO_CHAR(h.LAST_CHANGED, :fmt) AS LAST_CHANGED,
+       i.POSNR, i.MATNR, i.ARKTX, i.KWMENG, i.VRKME, i.NETWR AS ITEM_NETWR
+  FROM VBAK h
+  LEFT JOIN VBAP i ON i.VBELN = h.VBELN
+ WHERE h.LAST_CHANGED >= TO_TIMESTAMP_TZ(:wm, :fmt)
+ ORDER BY h.VBELN, i.POSNR]]></db:sql>
+          <db:input-parameters><![CDATA[#[{ wm: vars.sapWatermark, fmt: p('watermark.oracleFormat') }]]]></db:input-parameters>
+        </db:select>
+        <ee:transform doc:name="sapsim-to-bapi (orders)">
+          <ee:message>
+            <ee:set-payload resource="dwl/sapsim-to-bapi.dwl"/>
+          </ee:message>
+        </ee:transform>
+      </otherwise>
+    </choice>
+  </sub-flow>
+</mule>
