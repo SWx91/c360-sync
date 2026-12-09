@@ -47,6 +47,8 @@ import * from dwl::Normalize
       <os:clear objectStore="watermarkStore"/>
     </munit:behavior>
     <munit:execution>
+      <!-- reject ของ test ไม่ปนกับไฟล์จริง -->
+      <set-variable variableName="rejectsDir" value="#[p('rejects.dir') ++ '/munit']"/>
       <flow-ref name="c360-sync-flow" target="full"/>
       <flow-ref name="c360-sync-flow" target="empty"/>
       <set-payload value="#[vars.full]"/>

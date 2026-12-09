@@ -22,8 +22,9 @@
     ingest.mode: off = log อย่างเดียว, live = เรียก Data Cloud (dc-insert-with-retry ใน error-handling.xml)
   -->
   <sub-flow name="c360-publish" doc:name="c360-publish">
-    <!-- MUnit ตั้ง vars.ingestMode เองได้ ตอนรันจริงใช้ค่าจาก config -->
+    <!-- MUnit ตั้ง vars.ingestMode / vars.rejectsDir เองได้ ตอนรันจริงใช้ค่าจาก config -->
     <set-variable variableName="ingestMode" value="#[vars.ingestMode default p('ingest.mode')]" doc:name="ingestMode"/>
+    <set-variable variableName="rejectsDir" value="#[vars.rejectsDir default p('rejects.dir')]" doc:name="rejectsDir"/>
     <set-variable variableName="canonical" value="#[payload]" doc:name="canonical"/>
 
     <flow-ref name="publish-rejects" doc:name="publish-rejects"/>
@@ -69,12 +70,12 @@
     <set-payload value="#[vars.canonical]" doc:name="payload = canonical"/>
   </sub-flow>
 
-  <!-- reject ต่อท้ายไฟล์ rejects-yyyyMMdd.jsonl (วันที่ตามเวลาไทย) ใน ${rejects.dir} หนึ่งบรรทัดต่อ record -->
+  <!-- reject ต่อท้ายไฟล์ rejects-yyyyMMdd.jsonl (วันที่ตามเวลาไทย) ใน vars.rejectsDir (= ${rejects.dir}) หนึ่งบรรทัดต่อ record -->
   <sub-flow name="publish-rejects" doc:name="publish-rejects">
     <choice doc:name="มี reject?">
       <when expression="#[!isEmpty(vars.canonical.rejects)]">
         <set-variable variableName="rejectsFile" doc:name="rejectsFile"
-                      value="#[p('rejects.dir') ++ '/rejects-' ++ ((now() >> 'Asia/Bangkok') as String {format: 'yyyyMMdd'}) ++ '.jsonl']"/>
+                      value="#[vars.rejectsDir ++ '/rejects-' ++ ((now() >> 'Asia/Bangkok') as String {format: 'yyyyMMdd'}) ++ '.jsonl']"/>
         <ee:transform doc:name="rejects -> JSONL">
           <ee:message><ee:set-payload><![CDATA[%dw 2.0
 output text/plain

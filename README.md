@@ -96,6 +96,11 @@ Mule app ของ POC Customer 360: อ่าน SAP จำลอง (schema `S
 ไฟล์ reject มีหนึ่งบรรทัดต่อ record: `{"run_id": "<correlationId>", "object": ..., "id": ..., "reason": ..., "rejected_at": "<UTC>"}`
 เขียนก่อนส่งเข้า Data Cloud ถ้าเขียนไม่ได้ทั้งรอบล้มและไม่เลื่อน watermark
 
+**โหมด `off` เลื่อน watermark ด้วย** เมื่อเปลี่ยนเป็น `live` ครั้งแรกต้องรีเซ็ต watermark (Clear Application Data = Always หนึ่งรอบ)
+ไม่เช่นนั้นจะส่งเฉพาะ record ที่เปลี่ยนหลังจากนั้น และ log ยังขึ้น `sap=OK` แม้ไม่มีอะไรถูกส่ง
+
+เทสต์เขียนไฟล์ reject ไว้ที่ `${rejects.dir}/munit` จึงไม่ปนกับไฟล์จริงแม้รันใน Studio
+
 โหมด `live` ยังเรียก Data Cloud ไม่ได้: จุดเรียกคือ `raise-error doc:id="dc-insert-objects"` ใน `error-handling.xml`
 (error `C360:DATACLOUD_NOT_CONFIGURED`) เมื่อได้ Connected App ให้ทำตาม `docs/datacloud-ingest-plan.md` ข้อ 6
 

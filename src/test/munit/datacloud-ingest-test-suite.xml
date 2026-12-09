@@ -19,7 +19,8 @@
     error ที่ออกจาก then-call flow กลายเป็น MULE:UNKNOWN เสมอ (MUnit 3.7) จึงใช้ได้เฉพาะกรณีล้มแบบไม่ retry
     กรณีที่ต้องการ error type จริง (retry 429, ไม่ retry 400) ใช้ then-return error แทน
     ชุดข้อมูลหลัก: customer 1, sales_order 650 (chunkSize 300 -> 300/300/50), loyalty_member 1, reject 1
-    pom.xml ตั้ง rejects.dir = target/test-rejects และ ingest.retryMillis = 100
+    ไฟล์ reject ของ test อยู่ใน ${rejects.dir}/munit ไม่ปนกับไฟล์จริง (Maven: pom ตั้ง rejects.dir = target/test-rejects)
+    pom ตั้ง ingest.retryMillis = 100 ถ้ารันใน Studio retry หน่วง 2 วินาที
   -->
   <munit:config name="datacloud-ingest-test-suite.xml"/>
 
@@ -71,7 +72,8 @@
     <os:clear objectStore="testCalls"/>
     <set-variable variableName="newSapWatermark" value="W-SAP"/>
     <set-variable variableName="newOracleWatermark" value="W-ORA"/>
-    <set-variable variableName="todayRejects" value="#[p('rejects.dir') ++ '/rejects-' ++ ((now() >> 'Asia/Bangkok') as String {format: 'yyyyMMdd'}) ++ '.jsonl']"/>
+    <set-variable variableName="rejectsDir" value="#[p('rejects.dir') ++ '/munit']"/>
+    <set-variable variableName="todayRejects" value="#[vars.rejectsDir ++ '/rejects-' ++ ((now() >> 'Asia/Bangkok') as String {format: 'yyyyMMdd'}) ++ '.jsonl']"/>
     <try>
       <file:delete config-ref="Rejects_File" path="#[vars.todayRejects]"/>
       <error-handler><on-error-continue/></error-handler>
