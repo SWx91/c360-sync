@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:munit="http://www.mulesoft.org/schema/mule/munit"
+      xmlns:munit-tools="http://www.mulesoft.org/schema/mule/munit-tools"
+      xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="
+        http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+        http://www.mulesoft.org/schema/mule/munit http://www.mulesoft.org/schema/mule/munit/current/mule-munit.xsd
+        http://www.mulesoft.org/schema/mule/munit-tools http://www.mulesoft.org/schema/mule/munit-tools/current/mule-munit-tools.xsd
+        http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd">
+
+  <!--
+    โหมด rfc ด้วย mock: SAP Connector คืน XML (โครงตามเอกสาร BAPI, ต้องตรวจซ้ำใน SAP spike)
+    ลูกค้าทดสอบ: 0000104523 (สมชาย มีอีเมลและเบอร์), 0000104300 (ไม่มีช่องทางติดต่อ = TC-05)
+    ผล canonical ต้องตรงกับ canonical-full-load ในโหมด sim (ค่าของสมชายและ order 0000041187)
+  -->
+  <munit:config name="sap-rfc-test-suite.xml"/>
+
+  <!-- mock ของ BAPI ที่เรียกทีละลูกค้า: เลือกคำตอบตาม vars.kunnr -->
+  <flow name="mock-rfc-customer-getdetail2">
+    <ee:transform>
+      <ee:message><ee:set-payload><![CDATA[%dw 2.0
+output application/xml
+var detail = {
+  "0000104523": { NAME: " สมชาย ", NAME_2: "ใจดี", TEL1_NUMBR: "081-234-5678", E_MAIL: "Somchai.J@Example.com ", CREATED_ON: "2021-03-15" },
+  "0000104300": { NAME: "ไม่มี", NAME_2: "ช่องทาง", TEL1_NUMBR: "", E_MAIL: "", CREATED_ON: "2020-01-02" }
+}[vars.kunnr]
+---
+{ BAPI_CUSTOMER_GETDETAIL2: {
+   "import": { CUSTOMERNO: vars.kunnr },
+    export: {
+      CUSTOMERADDRESS: { CUSTOMER: vars.kunnr, NAME: detail.NAME, NAME_2: detail.NAME_2, TEL1_NUMBR: detail.TEL1_NUMBR, E_MAIL: detail.E_MAIL },
+      CUSTOMERGENERALDETAIL: { CREATED_ON: detail.CREATED_ON }
+    }
+} }]]></ee:set-payload></ee:message>
+    </ee:transform>
+  </flow>
+
+  <flow name="mock-rfc-salesorder-getlist">
+    <ee:transform>
+      <ee:message><ee:set-payload><![CDATA[%dw 2.0
+output application/xml
+var rows = if (vars.kunnr == "0000104523") [
+  { SD_DOC: "0000041187", ITM_NUMBER: "000010", MATERIAL: "MAT-1001", SHORT_TEXT: "หูฟังไร้สาย", DOC_DATE: "2026-11-28",
+    REQ_QTY: "1.000", SALES_UNIT: "EA", NET_VALUE: "8990.00", NET_VAL_HD: "8990.00", CURRENCY: "THB", DOC_STATUS: "C", SOLD_TO: "0000104523" }
+] else []
+---
+{ BAPI_SALESORDER_GETLIST: {
+   "import": { CUSTOMER_NUMBER: vars.kunnr },
+    tables: { SALES_ORDERS: { (rows map row: $) } }
+} }]]></ee:set-payload></ee:message>
+    </ee:transform>
+  </flow>
+
+  <munit:test name="rfc-mode-same-canonical-as-sim"
+              description="โหมด rfc (mock) ให้สัญญา adapter และผล canonical เหมือนโหมด sim">
+    <munit:behavior>
+      <munit-tools:mock-when processor="raise-error">
+        <munit-tools:with-attributes>
+          <munit-tools:with-attribute attributeName="doc:id" whereValue="rfc-customer-getlist"/>
+        </munit-tools:with-attributes>
+        <munit-tools:then-return>
+          <munit-tools:payload mediaType="application/xml" value="#[output application/xml --- { BAPI_CUSTOMER_GETLIST: { tables: { ADDRESSDATA: {
+            row: { CUSTOMER: '0000104523', NAME: 'สมชาย' },
+            row: { CUSTOMER: '0000104300', NAME: 'ไม่มี' } } } } }]"/>
+        </munit-tools:then-return>
+      </munit-tools:mock-when>
+      <munit-tools:mock-when processor="raise-error">
+        <munit-tools:with-attributes>
+          <munit-tools:with-attribute attributeName="doc:id" whereValue="rfc-customer-getdetail2"/>
+        </munit-tools:with-attributes>
+        <munit-tools:then-call flow="mock-rfc-customer-getdetail2"/>
+      </munit-tools:mock-when>
+      <munit-tools:mock-when processor="raise-error">
+        <munit-tools:with-attributes>
+          <munit-tools:with-attribute attributeName="doc:id" whereValue="rfc-salesorder-getlist"/>
+        </munit-tools:with-attributes>
+        <munit-tools:then-call flow="mock-rfc-salesorder-getlist"/>
+      </munit-tools:mock-when>
+    </munit:behavior>
+    <munit:execution>
+      <flow-ref name="sap-rfc-get-server-time" target="sapNow"/>
+      <flow-ref name="sap-rfc-get-customers" target="rfcCustomers"/>
+      <flow-ref name="sap-rfc-get-orders" target="rfcOrders"/>
+      <set-payload value="#[output application/java --- {
+        sap: { customers: vars.rfcCustomers.customers, orders: vars.rfcOrders.orders },
+        oracle: { members: [] } }]"/>
+      <ee:transform><ee:message><ee:set-payload resource="dwl/canonical.dwl"/></ee:message></ee:transform>
+    </munit:execution>
+    <munit:validation>
+      <!-- สัญญาของ adapter: field ชุดเดียวกับ sapsim-to-bapi.dwl -->
+      <munit-tools:assert-that expression="#[keysOf(vars.rfcCustomers.customers[0]) map ($ as String)]"
+                               is="#[MunitTools::equalTo(['KUNNR', 'NAME1', 'NAME2', 'TELF1', 'ERDAT', 'SMTP_ADDR', 'LAST_CHANGED'])]"/>
+      <munit-tools:assert-that expression="#[keysOf(vars.rfcOrders.orders[0]) map ($ as String)]"
+                               is="#[MunitTools::equalTo(['VBELN', 'KUNNR', 'AUDAT', 'NETWR', 'WAERK', 'GBSTK', 'LAST_CHANGED', 'ITEMS'])]"/>
+      <munit-tools:assert-that expression="#[keysOf(vars.rfcOrders.orders[0].ITEMS[0]) map ($ as String)]"
+                               is="#[MunitTools::equalTo(['POSNR', 'MATNR', 'ARKTX', 'KWMENG', 'VRKME', 'NETWR'])]"/>
+      <munit-tools:assert-that expression="#[(vars.rfcCustomers.customers filter ($.KUNNR == '0000104523'))[0].ERDAT]" is="#[MunitTools::equalTo('20210315')]"/>
+      <!-- canonical: ค่าเดียวกับ canonical-full-load (โหมด sim) -->
+      <munit-tools:assert-that expression="#[[sizeOf(payload.customers), sizeOf(payload.sales_orders), payload.rejects map ($.id ++ ': ' ++ $.reason)]]"
+                               is="#[MunitTools::equalTo([1, 1, ['SAP-0000104300: no valid email or phone']])]"/>
+      <munit-tools:assert-that expression="#[payload.customers[0] - 'last_modified' - 'created_date']"
+                               is="#[MunitTools::equalTo({customer_id: 'SAP-0000104523', sap_customer_no: '0000104523', first_name: 'สมชาย', last_name: 'ใจดี', email: 'somchai.j@example.com', phone: '+66812345678', source_system: 'SAP'})]"/>
+      <munit-tools:assert-that expression="#[payload.customers[0].created_date as String]" is="#[MunitTools::equalTo('2021-03-15')]"/>
+      <munit-tools:assert-that expression="#[payload.sales_orders[0] - 'last_modified']"
+                               is="#[MunitTools::equalTo({order_id: '0000041187', customer_id: 'SAP-0000104523', sap_customer_no: '0000104523', order_datetime: '2026-11-28T00:00:00+07:00', net_amount: 8990, currency: 'THB', status: 'DELIVERED', status_code: 'C', item_count: 1, source_system: 'SAP'})]"/>
+      <munit-tools:assert-that expression="#[payload.customers[0].last_modified == vars.sapNow]" is="#[MunitTools::equalTo(true)]"/>
+    </munit:validation>
+  </munit:test>
+
+  <munit:test name="rfc-mode-not-configured" expectedErrorType="C360:SAP_RFC_NOT_CONFIGURED"
+              description="ไม่มี SAP Connector: โหมด rfc ต้อง error ชัดเจน ไม่เงียบ">
+    <munit:execution>
+      <flow-ref name="sap-rfc-get-customers"/>
+    </munit:execution>
+  </munit:test>
+</mule>

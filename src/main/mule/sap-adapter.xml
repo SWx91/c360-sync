@@ -14,7 +14,7 @@
   <!--
     SAP adapter: sub-flow กลางที่คืนข้อมูลโครงเดียวกันไม่ว่าอ่านจากที่ใด
       sim = Database Connector อ่าน schema SAPSIM (POC)
-      rfc = SAP Connector เรียก BAPI (ยังไม่ทำใน POC: ต้องมี sapjco3 และสิทธิ์ SAP)
+      rfc = SAP Connector เรียก BAPI ดู sap-rfc.xml (เป็นโครง: จุดเรียก RFC ยัง raise C360:SAP_RFC_NOT_CONFIGURED)
     input : vars.sapWatermark (string ตาม watermark.oracleFormat)
     output: sap-get-customers -> { customers: [ { KUNNR, NAME1, NAME2, TELF1, ERDAT, SMTP_ADDR, LAST_CHANGED } ] }
             sap-get-orders    -> { orders: [ { VBELN, KUNNR, AUDAT, NETWR, WAERK, GBSTK, LAST_CHANGED, ITEMS: [ { POSNR, MATNR, ARKTX, KWMENG, VRKME, NETWR } ] } ] }
@@ -24,7 +24,7 @@
   <sub-flow name="sap-get-server-time" doc:name="sap-get-server-time">
     <choice doc:name="sap.mode">
       <when expression="#[p('sap.mode') == 'rfc']">
-        <raise-error type="C360:SAP_RFC_NOT_CONFIGURED" description="sap.mode = rfc ยังไม่ได้ตั้งค่า SAP Connector"/>
+        <flow-ref name="sap-rfc-get-server-time" doc:name="rfc"/>
       </when>
       <otherwise>
         <db:select config-ref="SapSim_Config" doc:name="SAPSIM SYSTIMESTAMP">
@@ -39,8 +39,7 @@
   <sub-flow name="sap-get-customers" doc:name="sap-get-customers">
     <choice doc:name="sap.mode">
       <when expression="#[p('sap.mode') == 'rfc']">
-        <!-- ภายหลัง: BAPI_CUSTOMER_GETLIST แล้ววน BAPI_CUSTOMER_GETDETAIL2 ต่อ KUNNR และแปลงผลเป็นโครงเดียวกับข้างล่าง -->
-        <raise-error type="C360:SAP_RFC_NOT_CONFIGURED" description="sap.mode = rfc ยังไม่ได้ตั้งค่า SAP Connector"/>
+        <flow-ref name="sap-rfc-get-customers" doc:name="rfc (sap-rfc.xml)"/>
       </when>
       <otherwise>
         <set-variable variableName="sapEntity" value="customers" doc:name="sapEntity = customers"/>
@@ -65,8 +64,7 @@
   <sub-flow name="sap-get-orders" doc:name="sap-get-orders">
     <choice doc:name="sap.mode">
       <when expression="#[p('sap.mode') == 'rfc']">
-        <!-- ภายหลัง: BAPI_SALESORDER_GETLIST ต่อลูกค้า หรือรับ IDoc ORDERS05 และแปลงผลเป็นโครงเดียวกับข้างล่าง -->
-        <raise-error type="C360:SAP_RFC_NOT_CONFIGURED" description="sap.mode = rfc ยังไม่ได้ตั้งค่า SAP Connector"/>
+        <flow-ref name="sap-rfc-get-orders" doc:name="rfc (sap-rfc.xml)"/>
       </when>
       <otherwise>
         <set-variable variableName="sapEntity" value="orders" doc:name="sapEntity = orders"/>

@@ -9,18 +9,20 @@ Mule app ของ POC Customer 360: อ่าน SAP จำลอง (schema `S
 |---|---|
 | `src/main/mule/global-config.xml` | properties, Secure Properties, `SapSim_Config`, `Oracle_Config`, `watermarkStore` |
 | `src/main/mule/c360-sync.xml` | `c360-sync-flow`: scheduler → watermark → scatter-gather (SAP, Oracle) → log → เก็บ watermark |
-| `src/main/mule/sap-adapter.xml` | `sap-get-customers`, `sap-get-orders`, `sap-get-server-time` เลือกแหล่งตาม `sap.mode` (`rfc` ยัง raise error) |
+| `src/main/mule/sap-adapter.xml` | `sap-get-customers`, `sap-get-orders`, `sap-get-server-time` เลือกแหล่งตาม `sap.mode` |
+| `src/main/mule/sap-rfc.xml` | โครงโหมด `rfc` (BAPI ผ่าน SAP Connector) ดูหัวข้อโหมด rfc |
 | `src/main/mule/sap-extract.xml` | เรียก adapter แล้วรวมเป็น `{ customers, orders, watermark }` |
 | `src/main/mule/oracle-extract.xml` | สมาชิก + คะแนน (LEFT JOIN) ที่เปลี่ยนตั้งแต่ watermark → `{ members, watermark }` |
 | `src/main/mule/error-handling.xml` | ยังว่าง (สัปดาห์ 3) |
 | `src/main/resources/dwl/canonical.dwl` | แปลงเป็น `customers`, `loyalty_members`, `sales_orders` และแยก `rejects` (object, id, reason) |
 | `src/main/resources/dwl/Normalize.dwl` | ฟังก์ชัน `normEmail`, `normPhone` (E.164), `pad10`, `sapDate`, `toNumber` |
+| `src/main/resources/dwl/bapi-customers.dwl`, `bapi-orders.dwl` | แปลงผล BAPI (XML) เป็นสัญญาเดียวกับโหมด sim |
 | `src/main/resources/dwl/sapsim-to-bapi.dwl` | จัดแถว SAPSIM เป็นโครงที่ adapter คืน คงชื่อ field SAP, รวม VBAP เป็น `ITEMS`, trim `WAERK` |
 | `src/main/resources/config-poc.yaml` | DB, `sap.mode`, schedule, watermark, `orderStatus` (GBSTK → สถานะ ชั่วคราว) |
 | `src/main/resources/secure-poc.yaml` | รหัสผ่าน DB ที่เข้ารหัสแล้ว (AES/CBC) |
 | `.secure-key` | key สำหรับถอดรหัส (gitignored ห้าม commit ห้ามใส่ใน jar) |
 | `_muleExclude` | ไฟล์ที่ไม่ให้ใส่ใน jar (`*.launch`, `.secure-key`) |
-| `src/test/munit/canonical-test-suite.xml` | MUnit 3 test (ดูหัวข้อทดสอบ) |
+| `src/test/munit/canonical-test-suite.xml`, `sap-rfc-test-suite.xml` | MUnit 5 test (ดูหัวข้อทดสอบ) |
 | `tools/encrypt-property.sh` | เข้ารหัสค่าใหม่สำหรับ `secure-poc.yaml` |
 
 ## เปิดใน Anypoint Studio
@@ -71,20 +73,42 @@ Mule app ของ POC Customer 360: อ่าน SAP จำลอง (schema `S
 
 ## ทดสอบ (MUnit)
 
-`src/test/munit/canonical-test-suite.xml` มี 3 test
+MUnit มี 2 suite รวม 5 test
 
 | Test | ตรวจอะไร | ต้องใช้ DB |
 |---|---|---|
 | `normalize-functions` | อีเมล, เบอร์ E.164, `pad10`, วันที่ SAP | ไม่ |
 | `canonical-edge-cases` | กฎ reject, สถานะ `UNKNOWN`, ค่า default | ไม่ |
 | `canonical-full-load` | รัน `c360-sync-flow` จริง: 494/440/3000 reject 6, ค่าของสมชาย, รอบที่ 2 ได้ว่าง | ใช่ (oracle-sim ต้องรัน) |
+| `rfc-mode-same-canonical-as-sim` | mock BAPI 3 ตัว: adapter คืน field ชุดเดียวกับ sim และ canonical ของสมชาย/order 0000041187 ตรงกับโหมด sim | ไม่ |
+| `rfc-mode-not-configured` | ไม่มี SAP Connector: error `C360:SAP_RFC_NOT_CONFIGURED` | ไม่ |
 
 - Studio: คลิกขวาที่ suite > Run MUnit suite ครั้งแรกจะล้ม เพราะยังไม่มี key
   ให้เปิด Run Configurations > MUnit > `canonical-test-suite` > Arguments > VM arguments ใส่ `-Dsecure.key=<ค่าใน .secure-key>` แล้วรันใหม่
-- Maven: `mvn test -Dsecure.key="$(cat .secure-key)"` ต้องได้ `Tests run: 3 - Failed: 0`
+- Maven: `mvn test -Dsecure.key="$(cat .secure-key)"` ต้องได้ทุก suite `Failed: 0` (3 + 2 test)
 
 ปิด surefire report ไว้ใน `pom.xml` เพราะ report บันทึก system property ซึ่งรวมถึง key
 และ `_muleExclude` กันไม่ให้ `*.launch` กับ `.secure-key` ถูกคัดลอกเข้า jar
+
+## โหมด rfc (โครง สำหรับ SAP spike)
+
+`sap.mode: "rfc"` เรียก `sap-rfc.xml`:
+1. `BAPI_CUSTOMER_GETLIST` เอา KUNNR ทั้งหมด
+2. ต่อลูกค้า (parallel 4): `BAPI_CUSTOMER_GETDETAIL2` และ `BAPI_SALESORDER_GETLIST` (`sap.salesOrg` ค่าสมมติ `1000`)
+3. `dwl/bapi-customers.dwl` และ `dwl/bapi-orders.dwl` แปลงเป็นโครงเดียวกับโหมด sim ส่วนหลังจากนั้นไม่ต้องแก้
+
+ตอนนี้ทุกจุดเรียก RFC เป็น `raise-error` ที่มี `doc:id` คงที่ (`rfc-customer-getlist`, `rfc-customer-getdetail2`, `rfc-salesorder-getlist`)
+ซึ่ง MUnit mock แทนได้ เมื่อได้ SAP จริงให้:
+1. เพิ่ม dependency SAP Connector และ `sapjco3.jar`, `sapidoc3.jar`, native library ที่ตรง OS
+2. เพิ่ม `SAP_Config` ใน `global-config.xml` (host, system number, client, RFC user)
+3. แทนแต่ละ `raise-error` ด้วย `<sap:sync-rfc key="BAPI_..." doc:id="(คงเดิม)">` โดย request XML จัดไว้ใน payload แล้ว
+4. ตรวจชื่อ field ของ BAPI กับระบบจริง แก้เฉพาะ `dwl/bapi-*.dwl` แล้วรัน MUnit ให้ผ่านทั้งสองโหมด
+
+ข้อจำกัดที่ต้องตัดสินใจใน spike:
+- BAPI มาตรฐานไม่มีเวลาที่แก้ไข: โหมด rfc อ่านทั้งหมดทุกรอบ และ `last_modified` = เวลาเริ่มรอบ
+  ทางเลือก: IDoc `DEBMAS`/`ORDERS05` หรือ Z-RFC ที่อ่าน `CDHDR` / `VBAK-AEDAT`
+- 500 ลูกค้า = 1,001 RFC ต่อรอบ (ทุก 15 นาที) ต้องคุยกับทีม SAP เรื่องภาระ
+- `DOC_STATUS` ของ `BAPI_SALESORDER_GETLIST` อาจไม่ใช่รหัส A/B/C ถ้าไม่ตรง `status` จะเป็น `UNKNOWN`
 
 ## เข้ารหัสค่าใหม่
 

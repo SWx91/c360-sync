@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="
+        http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+        http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd">
+
+  <!--
+    sap.mode = rfc (โครง ยังต่อ SAP จริงไม่ได้)
+    ทุกจุดที่เรียก RFC คือ raise-error C360:SAP_RFC_NOT_CONFIGURED ที่มี doc:id คงที่ (rfc-...)
+    - MUnit mock จุดเหล่านี้ด้วย doc:id แล้วคืน XML แบบที่ SAP Connector คืน (sap-rfc-test-suite.xml)
+    - ตอน SAP spike: แทน raise-error ด้วย
+        <sap:sync-rfc config-ref="SAP_Config" key="BAPI_..." doc:id="(คง doc:id เดิม)"><sap:content>#[payload]</sap:content></sap:sync-rfc>
+      payload ก่อนเรียกคือ request XML ที่จัดไว้แล้ว mock ยังใช้ได้เพราะ doc:id เดิม
+    ผลลัพธ์ต้องเป็นสัญญาเดียวกับโหมด sim (ดู sap-adapter.xml) โดยแปลงใน dwl/bapi-customers.dwl และ dwl/bapi-orders.dwl
+
+    ข้อจำกัดของ BAPI มาตรฐาน (ต้องตัดสินใจใน spike):
+    - ไม่มีเวลาที่แก้ไขล่าสุด จึงกรองด้วย watermark ไม่ได้ ทุกรอบอ่านทั้งหมด และ LAST_CHANGED = เวลาเริ่มรอบ
+      ทางเลือก: IDoc DEBMAS/ORDERS05 (near real-time) หรือ Z-RFC ที่อ่าน CDHDR/VBAK-AEDAT
+    - GETDETAIL2 และ SALESORDER_GETLIST เรียกทีละลูกค้า: 500 ลูกค้า = 1,001 RFC ต่อรอบ
+    - ชื่อ field ใน BAPI อ้างจากเอกสาร ต้องตรวจกับ SAP จริงใน spike (แก้เฉพาะ dwl/bapi-*.dwl)
+  -->
+
+  <sub-flow name="sap-rfc-get-server-time" doc:name="sap-rfc-get-server-time">
+    <!-- BAPI มาตรฐานไม่ใช้ watermark จึงใช้เวลาของ Mule เป็นเพียงค่าบันทึก -->
+    <set-payload value="#[now() as String { format: &quot;yyyy-MM-dd'T'HH:mm:ss.SSSxxx&quot; }]" doc:name="Mule time"/>
+  </sub-flow>
+
+  <sub-flow name="sap-rfc-get-customers" doc:name="sap-rfc-get-customers">
+    <set-variable variableName="sapEntity" value="customers" doc:name="sapEntity = customers"/>
+    <flow-ref name="sap-rfc-list-customers" target="kunnrs" doc:name="KUNNR ทั้งหมด"/>
+    <parallel-foreach collection="#[vars.kunnrs]" maxConcurrency="4" doc:name="ทีละลูกค้า">
+      <set-variable variableName="kunnr" value="#[payload]" doc:name="kunnr"/>
+      <ee:transform doc:name="request GETDETAIL2">
+        <ee:message><ee:set-payload><![CDATA[%dw 2.0
+output application/xml
+---
+{ BAPI_CUSTOMER_GETDETAIL2: {"import": { CUSTOMERNO: vars.kunnr } } }]]></ee:set-payload></ee:message>
+      </ee:transform>
+      <raise-error doc:id="rfc-customer-getdetail2" doc:name="RFC BAPI_CUSTOMER_GETDETAIL2"
+                   type="C360:SAP_RFC_NOT_CONFIGURED" description="sap.mode = rfc ยังไม่ได้ตั้งค่า SAP Connector"/>
+    </parallel-foreach>
+    <ee:transform doc:name="bapi-customers">
+      <ee:message><ee:set-payload resource="dwl/bapi-customers.dwl"/></ee:message>
+    </ee:transform>
+  </sub-flow>
+
+  <sub-flow name="sap-rfc-get-orders" doc:name="sap-rfc-get-orders">
+    <set-variable variableName="sapEntity" value="orders" doc:name="sapEntity = orders"/>
+    <flow-ref name="sap-rfc-list-customers" target="kunnrs" doc:name="KUNNR ทั้งหมด"/>
+    <parallel-foreach collection="#[vars.kunnrs]" maxConcurrency="4" doc:name="ทีละลูกค้า">
+      <set-variable variableName="kunnr" value="#[payload]" doc:name="kunnr"/>
+      <ee:transform doc:name="request SALESORDER_GETLIST">
+        <ee:message><ee:set-payload><![CDATA[%dw 2.0
+output application/xml
+---
+{ BAPI_SALESORDER_GETLIST: {"import": {
+    CUSTOMER_NUMBER: vars.kunnr,
+    SALES_ORGANIZATION: p('sap.salesOrg')
+} } }]]></ee:set-payload></ee:message>
+      </ee:transform>
+      <raise-error doc:id="rfc-salesorder-getlist" doc:name="RFC BAPI_SALESORDER_GETLIST"
+                   type="C360:SAP_RFC_NOT_CONFIGURED" description="sap.mode = rfc ยังไม่ได้ตั้งค่า SAP Connector"/>
+    </parallel-foreach>
+    <ee:transform doc:name="bapi-orders">
+      <ee:message><ee:set-payload resource="dwl/bapi-orders.dwl"/></ee:message>
+    </ee:transform>
+  </sub-flow>
+
+  <!-- คืน array ของ KUNNR จาก BAPI_CUSTOMER_GETLIST (IDRANGE = ทุกเลข) -->
+  <sub-flow name="sap-rfc-list-customers" doc:name="sap-rfc-list-customers">
+    <ee:transform doc:name="request GETLIST">
+      <ee:message><ee:set-payload><![CDATA[%dw 2.0
+output application/xml
+---
+{ BAPI_CUSTOMER_GETLIST: { tables: { IDRANGE: { row: { SIGN: "I", OPTION: "BT", LOW: "0000000000", HIGH: "9999999999" } } } } }]]></ee:set-payload></ee:message>
+    </ee:transform>
+    <raise-error doc:id="rfc-customer-getlist" doc:name="RFC BAPI_CUSTOMER_GETLIST"
+                 type="C360:SAP_RFC_NOT_CONFIGURED" description="sap.mode = rfc ยังไม่ได้ตั้งค่า SAP Connector"/>
+    <ee:transform doc:name="KUNNR">
+      <ee:message><ee:set-payload><![CDATA[%dw 2.0
+output application/java
+---
+((payload.BAPI_CUSTOMER_GETLIST.tables.ADDRESSDATA.*row default []) map ((r) -> r.CUSTOMER as String))
+  distinctBy ((k) -> k)]]></ee:set-payload></ee:message>
+    </ee:transform>
+  </sub-flow>
+</mule>

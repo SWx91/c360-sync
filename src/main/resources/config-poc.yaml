@@ -1,6 +1,7 @@
 # ค่าของ environment POC (รันบนเครื่อง local)
 sap:
-  mode: "sim"            # sim = อ่าน SAPSIM ผ่าน Database Connector, rfc = SAP Connector (ภายหลัง)
+  mode: "sim"            # sim = อ่าน SAPSIM ผ่าน Database Connector, rfc = SAP Connector (โครงใน sap-rfc.xml)
+  salesOrg: "1000"       # ใช้เฉพาะ rfc: SALES_ORGANIZATION ของ BAPI_SALESORDER_GETLIST (ค่าสมมติ ต้องได้จากทีม SAP)
 db:
   host: "localhost"
   port: "1521"
